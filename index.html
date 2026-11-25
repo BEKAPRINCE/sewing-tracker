@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Швейные машинки</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root {
+  --bg: #f2f2f7; --card: #ffffff; --label: #000000;
+  --secondary: rgba(60,60,67,.76); --tertiary: rgba(60,60,67,.3); --placeholder: rgba(60,60,67,.66);
+  --sep: rgba(60,60,67,.16); --fill: rgba(118,118,128,.12);
+  --blue: #0068d6; --blue-fill: #0068d6; --green: #34c759; --orange: #ff9500; --red: #ff3b30; --gray: #8e8e93;
+  /* оттенки для текста на светлом фоне (контраст не ниже 4.5:1) */
+  --green-t: #1b7a34; --orange-t: #a85a00; --red-t: #d1180b; --gray-t: #636366; --red-fill: #d1180b;
+  --blur-bg: rgba(242,242,247,.78);
+  --spring: cubic-bezier(.32,.72,0,1);
+  --ease: cubic-bezier(.25,.1,.25,1);
+  --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px);
+}
+:root[data-theme="dark"] {
+  --bg: #000000; --card: #1c1c1e; --label: #ffffff;
+  --secondary: rgba(235,235,245,.66); --tertiary: rgba(235,235,245,.3); --placeholder: rgba(235,235,245,.62);
+  --sep: rgba(84,84,88,.55); --fill: rgba(118,118,128,.24);
+  --blue: #409cff; --blue-fill: #0a6fe0; --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --gray: #98989d;
+  --green-t: #30d158; --orange-t: #ff9f0a; --red-t: #ff6961; --gray-t: #aeaeb2; --red-fill: #d1180b;
+  --blur-bg: rgba(0,0,0,.72);
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: var(--bg); }
+body {
+  touch-action: manipulation;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  font-size: 17px; line-height: 1.3; color: var(--label);
+  -webkit-font-smoothing: antialiased; overscroll-behavior: none;
+}
+button, input { font: inherit; color: inherit; }
+button { border: 0; background: none; padding: 0; cursor: pointer; }
+.hidden { display: none !important; }
+
+/* ---------- Верхняя панель ---------- */
+.nav {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 20;
+  padding-top: var(--sat); height: calc(44px + var(--sat));
+  display: flex; align-items: center; justify-content: center;
+  background: transparent; border-bottom: .5px solid transparent;
+  transition: background .3s var(--ease), border-color .3s var(--ease);
+}
+.nav.solid { background: var(--blur-bg); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-color: var(--sep); }
+.nav-title { font-weight: 600; font-size: 17px; opacity: 0; transform: translateY(6px); transition: opacity .25s var(--ease), transform .35s var(--spring); }
+.nav.solid .nav-title { opacity: 1; transform: none; }
+.nav-btn { position: absolute; right: 6px; top: var(--sat); width: 44px; height: 44px; color: var(--blue); display: grid; place-items: center; transition: opacity .2s, transform .35s var(--spring); }
+.nav-btn.left { right: auto; left: 6px; }
+.nav-btn:active { opacity: .4; transform: scale(.82); transition-duration: .1s; }
+.nav-btn.left:active svg { transform: rotate(90deg); }
+.nav-btn svg { transition: transform .5s var(--spring); }
+#refresh:active svg { transform: rotate(90deg); }
+.nav-btn.spin svg { animation: spin .9s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- Экраны ---------- */
+.screen { position: absolute; inset: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  padding: calc(44px + var(--sat)) 16px calc(110px + var(--sab)); opacity: 0; pointer-events: none; transform: translateX(16%) scale(.97);
+  transition: opacity .3s var(--ease), transform .65s var(--spring); will-change: transform, opacity; }
+.screen.before { transform: translateX(-16%) scale(.97); }
+.screen.active { opacity: 1; pointer-events: auto; transform: none; transition-delay: .04s, 0s; }
+.large-title { font-size: 34px; font-weight: 700; letter-spacing: .37px; margin: 6px 4px 14px; }
+
+/* ---------- Карточки и списки ---------- */
+.group { background: var(--card); border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+.group-title { font-size: 13px; text-transform: uppercase; color: var(--secondary); margin: 0 16px 7px; letter-spacing: -.08px; }
+.row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 10px 16px; position: relative; text-align: left; width: 100%; transition: background .6s var(--ease); }
+.row + .row::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--sep); }
+button.row:active { background: var(--fill); transition: background 0s; }
+button.row .chev { transition: transform .5s var(--spring); }
+button.row:active .chev { transform: translateX(3px); transition-duration: .1s; }
+.row .grow { flex: 1; min-width: 0; }
+.row .sub { font-size: 13px; color: var(--secondary); margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .value { color: var(--secondary); text-align: right; max-width: 62%; overflow-wrap: anywhere; }
+.row .grow { overflow-wrap: anywhere; }
+.row.blue { color: var(--blue); }
+.row.red { color: var(--red-t); }
+.row.center { justify-content: center; }
+.chev { width: 8px; height: 14px; color: var(--tertiary); flex: none; }
+
+.factory { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 12px; transition: transform .45s var(--spring); }
+.factory:active { transform: scale(.975); transition-duration: .12s; }
+.factory-head { display: flex; align-items: baseline; justify-content: space-between; }
+.factory-name { font-size: 20px; font-weight: 600; letter-spacing: .38px; }
+.factory-count { font-size: 34px; font-weight: 700; letter-spacing: .4px; }
+.factory-count small { font-size: 13px; font-weight: 400; color: var(--secondary); margin-left: 4px; }
+.bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: var(--fill); margin: 12px 0 14px; gap: 2px; }
+.bar span { height: 100%; width: var(--w, 0%); animation: grow 1s var(--spring) .15s backwards; }
+@keyframes grow { from { width: 0; } }
+.stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 16px; }
+.stat .k { font-size: 13px; color: var(--secondary); }
+.stat .v { font-size: 17px; font-weight: 600; margin-top: 1px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--secondary); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+
+/* ---------- Статистика ---------- */
+.panel { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 20px; }
+.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 20px; }
+.kpi { background: var(--card); border-radius: 16px; padding: 14px 16px; }
+.kpi .k { font-size: 13px; color: var(--secondary); }
+.kpi .v { font-size: 26px; font-weight: 700; letter-spacing: .3px; margin-top: 2px; }
+.donut-wrap { display: flex; align-items: center; gap: 18px; }
+.donut { width: 132px; height: 132px; flex: none; position: relative; }
+.donut svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.donut circle { fill: none; stroke-width: 16; }
+.donut .seg { animation: dash 1.1s var(--spring) backwards; }
+@keyframes dash { from { stroke-dasharray: 0 400; } }
+.donut .mid { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.donut .mid b { font-size: 30px; font-weight: 700; line-height: 1; }
+.donut .mid span { font-size: 12px; color: var(--secondary); margin-top: 2px; }
+.dl { flex: 1; display: grid; gap: 8px; font-size: 15px; }
+.dl div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dl span:last-child { color: var(--secondary); }
+.hbar { margin-bottom: 14px; }
+.hbar:last-child { margin-bottom: 0; }
+.hbar .l { display: flex; justify-content: space-between; font-size: 15px; margin-bottom: 6px; }
+.hbar .l span:last-child { color: var(--secondary); }
+.hbar .t { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
+.hbar .t i { display: block; height: 100%; border-radius: 4px; width: var(--w, 0%); animation: grow 1.1s var(--spring) .2s backwards; }
+
+/* ---------- Поиск и фильтры ---------- */
+.search { position: relative; margin: 0 0 12px; }
+.search input { width: 100%; height: 40px; border: 0; outline: 0; border-radius: 10px; background: var(--fill); padding: 0 12px 0 34px; font-size: 17px; transition: box-shadow .25s var(--ease); }
+.search input:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 30%, transparent); }
+.search input::placeholder { color: var(--placeholder); }
+.search svg { position: absolute; left: 10px; top: 12px; width: 16px; height: 16px; color: var(--secondary); }
+.chips { display: flex; gap: 8px; overflow-x: auto; margin: 0 -16px 14px; padding: 0 16px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; height: 36px; padding: 0 14px; border-radius: 16px; background: var(--card); font-size: 15px; font-weight: 500; transition: background .25s var(--ease), color .25s var(--ease), transform .35s var(--spring); }
+.chip:active { transform: scale(.92); transition-duration: .1s; }
+.chip.pop { animation: pop .5s var(--spring); }
+.chip.on { background: var(--blue-fill); color: #fff; }
+.count { font-size: 13px; color: var(--secondary); margin: 0 4px 8px; }
+
+.pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; white-space: nowrap; }
+.empty { text-align: center; color: var(--secondary); padding: 48px 0; }
+
+/* ---------- Нижняя панель ---------- */
+.tabbar { position: fixed; left: 50%; bottom: calc(10px + var(--sab)); z-index: 20; width: min(calc(100% - 32px), 440px); height: 64px;
+  transform: translateX(-50%); display: flex; padding: 4px; border-radius: 32px;
+  background: color-mix(in srgb, var(--card) 62%, transparent);
+  -webkit-backdrop-filter: saturate(200%) blur(28px); backdrop-filter: saturate(200%) blur(28px);
+  border: .5px solid rgba(255,255,255,.35); box-shadow: 0 10px 34px rgba(0,0,0,.16), 0 2px 8px rgba(0,0,0,.08), inset 0 .5px 0 rgba(255,255,255,.5);
+  transition: height .5s var(--spring), bottom .5s var(--spring), width .5s var(--spring); }
+:root[data-theme="dark"] .tabbar { border-color: rgba(255,255,255,.14); box-shadow: 0 10px 34px rgba(0,0,0,.5), inset 0 .5px 0 rgba(255,255,255,.12); }
+.tabbar { touch-action: none; user-select: none; -webkit-user-select: none; }
+button:focus, button:focus-visible { outline: none; }
+.tab-ind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 28px; background: var(--fill);
+  transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .6s var(--spring), background .3s var(--ease), box-shadow .3s var(--ease); will-change: transform; }
+.tab-ind.drag { transition: background .3s var(--ease), box-shadow .3s var(--ease);
+  background: color-mix(in srgb, var(--card) 70%, var(--fill)); box-shadow: 0 8px 22px rgba(0,0,0,.22), inset 0 .5px 0 rgba(255,255,255,.45), 0 0 0 .5px rgba(255,255,255,.25); }
+.tab.peek { color: var(--blue); }
+.tab { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--secondary); font-size: 11px; font-weight: 600;
+  transition: color .25s var(--ease), transform .4s var(--spring); }
+.tab svg { width: 25px; height: 25px; transition: transform .5s var(--spring); }
+.tab span { transition: opacity .25s var(--ease), max-height .4s var(--spring); max-height: 14px; }
+.tab.on { color: var(--blue); }
+.tab:active { transform: scale(.92); }
+.tabbar.mini { height: 52px; width: min(calc(100% - 96px), 360px); bottom: calc(6px + var(--sab)); }
+.tabbar.mini .tab span { opacity: 0; max-height: 0; }
+.tabbar.mini .tab { gap: 0; }
+
+/* ---------- Итого ---------- */
+.total { background: var(--card); border-radius: 20px; padding: 20px 18px 16px; margin-bottom: 20px; }
+.total-top { display: flex; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
+.total-top .k { font-size: 13px; color: var(--secondary); text-transform: uppercase; letter-spacing: .3px; }
+.total-top .big { font-size: 46px; font-weight: 700; letter-spacing: .4px; line-height: 1.05; margin-top: 2px; }
+.total-top .big small { font-size: 15px; font-weight: 500; color: var(--secondary); margin-left: 6px; letter-spacing: 0; }
+.profit-pill { font-size: 15px; font-weight: 600; padding: 6px 12px; border-radius: 14px; }
+.tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+.tile { background: var(--bg); border-radius: 14px; padding: 12px 14px; }
+:root[data-theme="dark"] .tile { background: rgba(118,118,128,.16); }
+.tile .k { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--secondary); }
+.tile .k i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.tile .v { font-size: 19px; font-weight: 600; margin-top: 4px; letter-spacing: .2px; }
+
+/* ---------- Лист (sheet) ---------- */
+.scrim { position: fixed; inset: 0; z-index: 30; background: rgba(0,0,0,.38); opacity: 0; pointer-events: none; transition: opacity .45s var(--ease), backdrop-filter .45s var(--ease); }
+.scrim.on { opacity: 1; pointer-events: auto; -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px); }
+/* фон под листом отъезжает назад, как карточка в iOS */
+main { position: fixed; inset: 0; overflow: hidden; transform-origin: 50% 0; transition: transform .7s var(--spring), filter .5s var(--ease), border-radius .5s var(--ease); }
+.nav { transform-origin: 50% 0; transition: background .3s var(--ease), border-color .3s var(--ease), transform .7s var(--spring), opacity .4s var(--ease); }
+body.sheet-open main { transform: translateY(calc(var(--sat) * .3)) scale(calc(.925 + var(--sp, 0) * .075)); filter: brightness(calc(.82 + var(--sp, 0) * .18)); border-radius: calc(14px * (1 - var(--sp, 0))); }
+body.sheet-open .nav { transform: scale(.925); opacity: 0; }
+body.sheet-open .tabbar { transform: translateX(-50%) translateY(150%); }
+body.dragging main, body.dragging .nav { transition: none; }
+.tabbar { transition: height .5s var(--spring), bottom .5s var(--spring), width .5s var(--spring), transform .6s var(--spring); }
+.sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 31; height: min(90vh, 760px); background: var(--bg);
+  border-radius: 14px 14px 0 0; transform: translateY(105%); transition: transform .42s cubic-bezier(.4,0,.2,1); overflow: hidden; box-shadow: 0 -8px 40px rgba(0,0,0,.18); }
+.sheet.on { transform: none; transition: transform .7s var(--spring); }
+.sheet.on .grabber { animation: grab .7s var(--spring) .3s backwards; }
+@keyframes grab { from { transform: scaleX(.3); opacity: 0; } }
+.stg { opacity: 0; transform: translateY(18px) scale(.985); animation: stg .75s var(--spring) forwards; }
+@keyframes stg { to { opacity: 1; transform: none; } }
+.sheet.drag, .sheet.on.drag { transition: none; }
+.grabber { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: var(--tertiary); z-index: 3; }
+.view { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--bg); transition: transform .5s var(--spring), opacity .4s var(--ease); }
+.view.below { transform: translateX(-28%); opacity: .6; pointer-events: none; }
+.view.enter { transform: translateX(100%); }
+.view-head { flex: none; display: flex; align-items: center; justify-content: center; height: 56px; padding-top: 10px; font-weight: 600; position: relative; }
+.view-head .back, .view-head .done { position: absolute; top: 12px; height: 44px; padding: 0 8px; color: var(--blue); font-size: 17px; font-weight: 400; display: flex; align-items: center; gap: 2px; }
+.view-head .back { left: 4px; } .view-head .done { right: 8px; font-weight: 600; }
+.view-head .back, .view-head .done { transition: opacity .5s var(--ease), transform .5s var(--spring); }
+.view-head .back:active, .view-head .done:active { opacity: .35; transform: scale(.94); transition-duration: .08s; }
+.view-body { flex: 1; overflow-y: auto; padding: 4px 16px calc(24px + var(--sab)); -webkit-overflow-scrolling: touch; }
+.hero { text-align: center; padding: 6px 0 18px; }
+.hero .id, .hero .name { overflow-wrap: anywhere; padding: 0 8px; }
+.hero .id { font-size: 28px; font-weight: 700; letter-spacing: .36px; }
+.hero .name { color: var(--secondary); margin-top: 2px; }
+.actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 20px; }
+.btn { height: 50px; border-radius: 14px; font-weight: 600; background: var(--blue-fill); color: #fff; display: flex; align-items: center; justify-content: center; gap: 8px;
+  transition: transform .55s var(--spring), background .35s var(--ease), filter .35s var(--ease), box-shadow .35s var(--ease), opacity .2s; }
+.btn:active { transform: scale(.94); filter: brightness(.88); transition-duration: .12s, .12s, .08s, .12s, .2s; }
+.btn.busy { pointer-events: none; }
+.btn.done { background: var(--green); animation: pop .55s var(--spring); }
+.btn.shake { animation: shake .5s cubic-bezier(.36,.07,.19,.97); }
+.spin { width: 22px; height: 22px; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+.tick { width: 26px; height: 26px; }
+.tick path { stroke-dasharray: 26; stroke-dashoffset: 26; animation: draw .45s var(--ease) .08s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+@keyframes pop { 0% { transform: scale(.94); } 55% { transform: scale(1.04); } 100% { transform: none; } }
+@keyframes shake { 10%, 90% { transform: translateX(-2px); } 20%, 80% { transform: translateX(4px); } 30%, 50%, 70% { transform: translateX(-7px); } 40%, 60% { transform: translateX(7px); } }
+.btn.tint { background: color-mix(in srgb, var(--blue) 9%, transparent); color: var(--blue); }
+.btn.danger { background: var(--red-fill); }
+.btn:disabled { opacity: .4; pointer-events: none; }
+.btn.wide { width: 100%; margin-top: 4px; }
+.field { background: var(--card); border-radius: 12px; overflow: hidden; margin-bottom: 20px; }
+.field label { display: flex; align-items: center; min-height: 44px; padding: 0 16px; gap: 12px; position: relative; }
+.field label + label::before { content: ""; position: absolute; top: 0; left: 16px; right: 0; border-top: .5px solid var(--sep); }
+.field label span { width: 112px; flex: none; }
+.field input { flex: 1; min-width: 0; height: 44px; border: 0; outline: 0; background: transparent; font-size: 17px; text-align: right; }
+.field input::placeholder { color: var(--placeholder); }
+.field input[type="date"] { min-height: 44px; }
+.check { width: 22px; height: 22px; color: var(--blue); transform: scale(0) rotate(-30deg); transition: transform .5s cubic-bezier(.34,1.56,.64,1); }
+.row.on .check { transform: scale(1) rotate(0); }
+.seg { display: flex; background: var(--fill); border-radius: 9px; padding: 2px; position: relative; margin-bottom: 20px; }
+.seg button { flex: 1; height: 32px; border-radius: 7px; font-size: 14px; font-weight: 500; position: relative; z-index: 1; }
+.seg .thumb { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 7px; background: var(--card); box-shadow: 0 3px 8px rgba(0,0,0,.12), 0 3px 1px rgba(0,0,0,.04); transition: transform .45s var(--spring); }
+.timeline .row { align-items: flex-start; }
+.hdot { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #fff; margin-top: 1px; }
+.hdot svg { width: 15px; height: 15px; }
+.note { font-size: 13px; color: var(--secondary); margin: -12px 16px 20px; }
+.msg { color: var(--secondary); text-align: center; padding: 8px 8px 20px; font-size: 15px; }
+.err { color: var(--red-t); font-size: 13px; margin: -12px 16px 16px; }
+.err:empty { display: none; }
+
+/* ---------- Уведомление ---------- */
+.toast { position: fixed; top: calc(var(--sat) + 10px); left: 50%; z-index: 50; transform: translate(-50%, -140%); display: flex; align-items: center; gap: 8px;
+  padding: 11px 18px; border-radius: 22px; background: var(--card); box-shadow: 0 8px 30px rgba(0,0,0,.18); font-weight: 500; font-size: 15px; transition: transform .6s var(--spring); max-width: 90%; }
+.toast.on { transform: translate(-50%, 0); }
+.toast svg { width: 20px; height: 20px; flex: none; }
+
+/* ---------- Появление и загрузка ---------- */
+.rise { opacity: 0; transform: translateY(14px); animation: rise .7s var(--spring) forwards; }
+@keyframes rise { to { opacity: 1; transform: none; } }
+.skel { background: linear-gradient(90deg, var(--fill) 25%, transparent 50%, var(--fill) 75%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; border-radius: 12px; }
+@keyframes shimmer { to { background-position: -200% 0; } }
+.vis { content-visibility: auto; contain-intrinsic-size: 1px 60px; }
+
+/* ---------- Вход, профиль, выбор фабрики ---------- */
+.auth { position: fixed; inset: 0; z-index: 70; background: var(--bg); display: flex; flex-direction: column; align-items: center;
+  padding: calc(var(--sat) + 36px) 24px calc(var(--sab) + 20px); overflow-y: auto; transition: opacity .5s var(--ease), transform .7s var(--spring); }
+.auth.out { opacity: 0; transform: scale(1.05); pointer-events: none; }
+.auth > * { animation: authIn .7s var(--spring) backwards; }
+@keyframes authIn { from { opacity: 0; transform: translateY(16px); } }
+.auth-logo { width: 64px; height: 64px; border-radius: 16px; background: var(--blue-fill); display: grid; place-items: center; flex: none; box-shadow: 0 8px 24px color-mix(in srgb, var(--blue-fill) 35%, transparent); }
+.auth-logo svg { width: 34px; height: 34px; }
+.auth h1 { font-size: 28px; font-weight: 700; margin: 16px 0 6px; letter-spacing: .36px; text-align: center; }
+.auth .sub-t { color: var(--secondary); text-align: center; min-height: 44px; max-width: 300px; margin: 0; font-size: 15px; }
+.auth .sub-t.bad { color: var(--red-t); }
+.dots { display: flex; gap: 18px; margin: 14px 0 26px; }
+.dots i { width: 14px; height: 14px; border-radius: 50%; border: 1.6px solid var(--secondary); transition: background .2s var(--ease), transform .45s var(--spring), border-color .2s; }
+.dots i.on { background: var(--label); border-color: var(--label); transform: scale(1.15); }
+.dots.shake { animation: shakeX .5s cubic-bezier(.36,.07,.19,.97); }
+@keyframes shakeX { 10%, 90% { transform: translateX(-3px); } 20%, 80% { transform: translateX(6px); } 30%, 50%, 70% { transform: translateX(-10px); } 40%, 60% { transform: translateX(10px); } }
+.pad { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px 24px; }
+.key { width: 76px; height: 76px; border-radius: 50%; background: var(--card); font-size: 30px; font-weight: 400; display: grid; place-items: center; color: var(--label);
+  transition: background .6s var(--ease), transform .55s var(--spring); }
+.key:active { background: var(--fill); transform: scale(.9); transition-duration: .08s; }
+.key:disabled { opacity: .35; pointer-events: none; }
+.key.blank { visibility: hidden; }
+.key.del { background: transparent; color: var(--blue); }
+.key.del svg { width: 28px; height: 28px; }
+.auth-link { margin-top: 16px; color: var(--blue); font-size: 15px; min-height: 44px; padding: 0 16px; }
+.auth-hint { margin-top: 10px; font-size: 13px; color: var(--secondary); text-align: center; }
+.fchoices { width: 100%; max-width: 420px; display: grid; gap: 10px; margin-top: 18px; }
+.fcard { display: flex; align-items: center; justify-content: space-between; min-height: 64px; padding: 0 20px; border-radius: 16px; background: var(--card); font-size: 20px; font-weight: 600;
+  letter-spacing: .3px; transition: transform .5s var(--spring), background .5s var(--ease); text-align: left; }
+.fcard:active { transform: scale(.97); background: var(--fill); transition-duration: .08s; }
+.fcard.all { background: var(--blue-fill); color: #fff; }
+.fcard.all .chev { color: rgba(255,255,255,.7); }
+.fcard.sel { animation: pop .5s var(--spring); }
+.idbox { margin: 18px 0 6px; padding: 14px 22px; border-radius: 14px; background: var(--card); font-size: 26px; font-weight: 600; letter-spacing: 1px; user-select: all; -webkit-user-select: all; }
+@media (max-height: 720px) {
+  .auth { padding-top: calc(var(--sat) + 20px); }
+  .auth-logo { width: 48px; height: 48px; border-radius: 12px; } .auth-logo svg { width: 26px; height: 26px; }
+  .auth h1 { font-size: 24px; margin: 10px 0 4px; } .auth .sub-t { min-height: 36px; font-size: 14px; }
+  .dots { margin: 8px 0 16px; }
+  .pad { grid-template-columns: repeat(3, 64px); gap: 10px 20px; } .key { width: 64px; height: 64px; font-size: 26px; }
+}
+
+.title-row { display: flex; align-items: center; justify-content: space-between; }
+.avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--blue-fill); color: #fff; font-weight: 600; font-size: 15px; letter-spacing: .3px; flex: none; display: grid; place-items: center;
+  transition: transform .5s var(--spring); }
+.avatar:active { transform: scale(.88); transition-duration: .08s; }
+.avatar.big { width: 76px; height: 76px; font-size: 26px; margin: 0 auto; }
+.scope { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px; margin: -4px 0 16px; border-radius: 20px; background: var(--card); font-size: 15px; font-weight: 600;
+  transition: transform .5s var(--spring), background .5s var(--ease); }
+button.scope:active { transform: scale(.95); background: var(--fill); transition-duration: .08s; }
+.scope.static { color: var(--secondary); font-weight: 500; }
+.scope svg { color: var(--secondary); }
+.rolehelp { font-size: 13px; color: var(--secondary); margin: -12px 16px 20px; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+</head>
+<body>
+
+<div class="nav" id="nav">
+  <button class="nav-btn left hidden" id="addBtn" aria-label="Добавить"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+  <div class="nav-title" id="navTitle">Обзор</div>
+  <button class="nav-btn" id="refresh" aria-label="Обновить"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 4v5h-5"/></svg></button>
+</div>
+
+<main>
+  <section class="screen active" id="screen-overview" data-title="Обзор"></section>
+  <section class="screen" id="screen-machines" data-title="Машинки"></section>
+  <section class="screen" id="screen-stats" data-title="Статистика"></section>
+  <section class="screen" id="screen-journal" data-title="Журнал"></section>
+</main>
+
+<nav class="tabbar" id="tabbar" role="tablist" aria-label="Разделы">
+  <i class="tab-ind" id="tabInd"></i>
+  <button class="tab on" data-tab="overview" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Обзор</span></button>
+  <button class="tab" data-tab="machines" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>Машинки</span></button>
+  <button class="tab" data-tab="stats" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Статистика</span></button>
+  <button class="tab" data-tab="journal" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Журнал</span></button>
+</nav>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Подробности"><div class="grabber"></div></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="auth" id="auth" role="dialog" aria-modal="true" aria-label="Вход"></div>
+
+<script>
+/* ============ Настройка ============
+   Вставьте адрес веб-приложения Apps Script (заканчивается на /exec).
+   Пока адрес пуст, приложение работает в демо-режиме с примерами данных. */
+const API_URL = "https://script.google.com/macros/s/AKfycbz2--braAscWn7dMHyrJZ6Q0UuWwoYfhzoj3MQ8Hq1OmbC00X_YhytttCIMxhdc6HPO/exec";
+
+const tg = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData !== undefined ? Telegram.WebApp : null;
+const DEMO = !API_URL;
+
+/* ---------- Telegram и тема ---------- */
+const root = document.documentElement;
+function applyTheme() {
+  const dark = tg && tg.initData ? tg.colorScheme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  root.dataset.theme = dark ? 'dark' : 'light';
+  if (tg) { try { tg.setHeaderColor(dark ? '#000000' : '#f2f2f7'); tg.setBackgroundColor(dark ? '#000000' : '#f2f2f7'); } catch (e) {} }
+}
+applyTheme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
+if (tg) { tg.ready(); tg.expand(); try { tg.disableVerticalSwipes(); } catch (e) {} tg.onEvent('themeChanged', applyTheme); }
+const haptic = {
+  tap: () => { try { tg.HapticFeedback.selectionChanged(); } catch (e) {} },
+  ok: () => { try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {} },
+  bad: () => { try { tg.HapticFeedback.notificationOccurred('error'); } catch (e) {} },
+  soft: () => { try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {} },
+  warn: () => { try { tg.HapticFeedback.notificationOccurred('warning'); } catch (e) {} }
+};
+
+/* ---------- API ---------- */
+async function api(action, payload) {
+  if (DEMO) return demoApi(action, Object.assign({ token: S.token }, payload || {})).catch(e => { if (e.code === 'auth') onAuthLost(); throw e; });
+  const res = await fetch(API_URL + '?app=1', {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action, token: S.token, initData: tg ? tg.initData : '' }, payload))
+  });
+  const j = await res.json();
+  if (!j.ok) { const e = new Error(j.error || 'Ошибка'); e.code = j.code || ''; if (e.code === 'auth') onAuthLost(); throw e; }
+  return j.data;
+}
+
+/* ---------- Состояние и утилиты ---------- */
+// индексы полей машинки в списке
+const M = { id: 0, brand: 1, model: 2, factory: 3, status: 4, type: 5, serial: 6, bought: 7, buy: 8, repair: 9, cost: 10, sale: 11, profit: 12, note: 13 };
+const S = { data: null, token: '', user: null, factory: '', tab: 'overview', filter: 'Все', q: '', journal: null };
+const QS = new URLSearchParams(location.search);
+/* права ролей (повторяют серверные; сервер проверяет их сам) */
+const PERMS = { 'Менеджер': ['add', 'move', 'repair', 'done', 'sell', 'status', 'update', 'delete', 'delHist', 'restore', 'money'], 'Оператор': ['add', 'move', 'repair', 'done'] };
+const can = p => !!S.user && (S.user.role === 'Владелец' || (PERMS[S.user.role] || []).includes(p));
+const scopeFactories = () => (S.factory === '*' || !S.factory) ? S.data.factories : [S.factory];
+const scoped = () => { const f = scopeFactories(); return S.data.machines.filter(m => f.includes(m[M.factory])); };
+const scopeLabel = () => S.factory === '*' ? (S.data.factories.length > 1 ? 'Все мои фабрики' : S.data.factories[0]) : S.factory;
+const initials = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const ROLE_TEXT = { 'Владелец': 'var(--blue)', 'Менеджер': 'var(--green-t)', 'Оператор': 'var(--gray-t)' };
+const ROLE_FILL = { 'Владелец': 'var(--blue)', 'Менеджер': 'var(--green)', 'Оператор': 'var(--gray)' };
+const rolePill = r => `<span class="pill" style="color:${ROLE_TEXT[r] || 'var(--gray-t)'};background:color-mix(in srgb, ${ROLE_FILL[r] || 'var(--gray)'} 8%, transparent)">${esc(r)}</span>`;
+/* итоги считаются на устройстве по доступным машинкам: [заголовки, фабрики..., всего] */
+function calcTotals(ms, factories) {
+  const head = ['Фабрика', 'Всего машинок', 'На складе', 'В работе', 'В ремонте', 'Продана', 'Деньги в остатке', 'Расходы на ремонт', 'Выручка', 'Прибыль'];
+  const mk = (name, list) => {
+    const sold = list.filter(m => m[M.status] === 'Продана');
+    return [name, list.length, ...head.slice(2, 6).map(s => list.filter(m => m[M.status] === s).length),
+      fmt(list.filter(m => m[M.status] !== 'Продана' && m[M.status] !== 'Списана').reduce((a, m) => a + num(m[M.cost]), 0)),
+      fmt(list.reduce((a, m) => a + num(m[M.repair]), 0)),
+      fmt(sold.reduce((a, m) => a + num(m[M.sale]), 0)),
+      fmt(sold.reduce((a, m) => a + num(m[M.profit]), 0))];
+  };
+  return [head].concat(factories.map(f => mk(f, ms.filter(m => m[M.factory] === f))), [mk('Всего', ms)]);
+}
+const head = title => `<div class="title-row"><div class="large-title">${title}</div><button class="avatar" data-profile aria-label="Профиль: ${esc(S.user.name)}">${esc(initials(S.user.name))}</button></div>`;
+const CHEV_DOWN = '<svg width="12" height="8" viewBox="0 0 12 8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 1.5l5 5 5-5"/></svg>';
+const scopeChip = () => S.data.factories.length > 1
+  ? `<button class="scope" data-switch aria-label="Рабочая фабрика: ${esc(scopeLabel())}. Сменить"><span>${esc(scopeLabel())}</span>${CHEV_DOWN}</button>`
+  : `<div class="scope static"><span>${esc(scopeLabel())}</span></div>`;
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = s => { const n = parseFloat(String(s == null ? '' : s).replace(/[^\d,.-]/g, '').replace(',', '.')); return isFinite(n) ? n : 0; };
+const fmt = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+const toIso = s => { const m = /(\d{2})\.(\d{2})\.(\d{4})/.exec(s || ''); return m ? `${m[3]}-${m[2]}-${m[1]}` : ''; };
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const STATUS_COLOR = { 'На складе': 'var(--blue)', 'В работе': 'var(--green)', 'В ремонте': 'var(--orange)', 'Продана': 'var(--gray)', 'Списана': 'var(--red)' };
+const STATUS_TEXT = { 'На складе': 'var(--blue)', 'В работе': 'var(--green-t)', 'В ремонте': 'var(--orange-t)', 'Продана': 'var(--gray-t)', 'Списана': 'var(--red-t)' };
+const sc = s => STATUS_COLOR[s] || 'var(--gray)';
+const pill = s => `<span class="pill" style="color:${STATUS_TEXT[s] || 'var(--gray-t)'};background:color-mix(in srgb, ${sc(s)} 8%, transparent)">${esc(s || '—')}</span>`;
+const ICON = {
+  chev: '<svg class="chev" viewBox="0 0 8 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 1l6 6-6 6"/></svg>',
+  back: '<svg width="12" height="20" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2L2 10l8 8"/></svg>',
+  check: '<svg class="check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  ok: '<svg viewBox="0 0 24 24" fill="none" stroke="#34c759" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>',
+  warn: '<svg viewBox="0 0 24 24" fill="none" stroke="#ff3b30" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.01"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4"/></svg>',
+  move: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  wrench: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0 4.9 4.9l-8.9 8.9a2.1 2.1 0 0 1-3-3l8.9-8.9a4 4 0 0 0-1.9-1.9z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12"/></svg>'
+};
+
+/* ---------- Загрузка ---------- */
+/** Загружает данные. Бросает ошибку, если сессия закончилась. */
+async function fetchData() {
+  S.data = await api('bootstrap');
+  S.user = S.data.user;
+  if (S.data.factory) S.factory = S.data.factory;
+  S.journal = null;
+}
+async function load() {
+  const btn = $('#refresh'); btn.classList.add('spin');
+  try {
+    await fetchData();
+    if (S.factory) { renderAll(); if (S.tab === 'journal') loadJournal(); }
+  } catch (e) {
+    if (e.code !== 'auth') showFatal(e.message);
+  } finally { setTimeout(() => btn.classList.remove('spin'), 400); }
+}
+function showFatal(msg) {
+  $('#screen-overview').innerHTML = `<div class="large-title">Обзор</div><div class="group"><div class="row"><div class="grow"><div>Не удалось загрузить данные</div><div class="sub" style="white-space:normal">${esc(msg)}</div></div></div></div><button class="btn wide" onclick="load()">Повторить</button>`;
+}
+function skeleton() {
+  const big = n => Array.from({ length: n }, () => '<div class="skel" style="height:190px;margin-bottom:12px;border-radius:16px"></div>').join('');
+  const small = n => Array.from({ length: n }, () => '<div class="skel" style="height:56px;margin-bottom:8px"></div>').join('');
+  $('#screen-overview').innerHTML = `<div class="large-title">Обзор</div>` + big(3);
+  $('#screen-machines').innerHTML = `<div class="large-title">Машинки</div>` + small(6);
+  $('#screen-stats').innerHTML = `<div class="large-title">Статистика</div>` + big(2);
+  $('#screen-journal').innerHTML = `<div class="large-title">Журнал</div>` + small(6);
+}
+
+/* ---------- Обзор ---------- */
+function renderOverview() {
+  const facs = scopeFactories(), t = calcTotals(scoped(), facs); // [заголовки, фабрики..., всего]
+  const head0 = t[0], statusCols = [2, 3, 4, 5];
+  const multi = facs.length > 1;
+  const card = (r, i) => {
+    const total = num(r[1]);
+    const segs = statusCols.map(c => ({ name: head0[c], n: num(r[c]) }));
+    const bar = segs.map(s => `<span style="--w:${total ? (s.n / total * 100) : 0}%;background:${sc(s.name)}"></span>`).join('');
+    const legend = segs.map(s => `<span><i class="dot" style="background:${sc(s.name)}"></i>${esc(s.name)} ${s.n}</span>`).join('');
+    const inner = `<div class="factory-head"><div class="factory-name">${esc(r[0])}</div><div class="factory-count">${esc(r[1])}<small>шт.</small></div></div>
+      <div class="bar">${bar}</div>
+      <div class="legend" style="${can('money') ? 'margin-bottom:14px' : ''}">${legend}</div>
+      ${can('money') ? `<div class="stats">
+        <div class="stat"><div class="k">Деньги в остатке</div><div class="v">${esc(r[6])}</div></div>
+        <div class="stat"><div class="k">Расходы на ремонт</div><div class="v">${esc(r[7])}</div></div>
+        <div class="stat"><div class="k">Выручка</div><div class="v">${esc(r[8])}</div></div>
+        <div class="stat"><div class="k">Прибыль</div><div class="v">${esc(r[9])}</div></div>
+      </div>` : ''}`;
+    return multi
+      ? `<button class="factory rise" style="animation-delay:${i * 70}ms;width:100%;text-align:left;display:block" data-factory="${esc(r[0])}">${inner}</button>`
+      : `<div class="factory rise" style="animation-delay:${i * 70}ms">${inner}</div>`;
+  };
+  const total = t[t.length - 1];
+  const tile = (k, v, c) => `<div class="tile"><div class="k"><i style="background:${c}"></i>${k}</div><div class="v">${esc(v)}</div></div>`;
+  const pr = num(total[9]), prc = pr < 0 ? 'var(--red)' : 'var(--green)', prt = pr < 0 ? 'var(--red-t)' : 'var(--green-t)';
+  $('#screen-overview').innerHTML = head('Обзор') + scopeChip() + `
+    ${t.slice(1, t.length - 1).map(card).join('')}
+    ${multi ? `<div class="group-title rise" style="animation-delay:260ms;margin-top:8px">Всего по выбранным фабрикам</div>
+    <div class="total rise" style="animation-delay:300ms">
+      <div class="total-top">
+        <div><div class="k">Машинок</div><div class="big">${esc(total[1])}<small>шт.</small></div></div>
+        ${can('money') ? `<div class="profit-pill" style="color:${prt};background:color-mix(in srgb, ${prc} 14%, transparent)">${pr < 0 ? '' : '+'}${esc(total[9])}</div>` : ''}
+      </div>
+      ${can('money') ? `<div class="tiles">
+        ${tile('Деньги в остатке', total[6], 'var(--blue)')}${tile('Расходы на ремонт', total[7], 'var(--orange)')}
+        ${tile('Выручка', total[8], 'var(--gray)')}${tile('Прибыль', total[9], prc)}
+      </div>` : ''}
+    </div>` : ''}
+    <div class="note" style="margin:-8px 16px 0;text-align:center">Вы вошли как ${esc(S.user.name)}, ${esc(S.user.role).toLowerCase()}</div>`;
+}
+
+/* ---------- Машинки ---------- */
+function renderMachines() {
+  const el = $('#screen-machines');
+  const hasChips = S.factory === '*' && S.data.factories.length > 1;
+  const f = ['Все'].concat(S.data.factories);
+  if (!S.data.factories.concat('Все').includes(S.filter)) S.filter = 'Все';
+  if (!$('#q', el)) {
+    el.innerHTML = `<div id="mhead"></div>
+      <div class="search">${ICON.search}<input id="q" type="search" placeholder="Номер, марка, модель" autocomplete="off" autocorrect="off" aria-label="Поиск по машинкам"></div>
+      <div class="chips" id="chips"></div><div class="count" id="cnt"></div><div id="list"></div>`;
+    $('#q').addEventListener('input', e => { S.q = e.target.value; renderList(); });
+  }
+  $('#mhead').innerHTML = head('Машинки') + scopeChip();
+  $('#chips').classList.toggle('hidden', !hasChips);
+  $('#chips').innerHTML = hasChips ? f.map(x => `<button class="chip ${S.filter === x ? 'on' : ''}" data-chip="${esc(x)}">${esc(x)}</button>`).join('') : '';
+  renderList();
+}
+function renderList() {
+  const q = S.q.trim().toLowerCase();
+  const only = S.factory === '*' && S.filter !== 'Все' ? S.filter : null;
+  const rows = scoped().filter(m => (!only || m[M.factory] === only) && (!q || (m[M.id] + ' ' + m[M.brand] + ' ' + m[M.model]).toLowerCase().includes(q)));
+  $('#cnt').textContent = rows.length ? `Найдено: ${rows.length}` : '';
+  $('#list').innerHTML = rows.length ? `<div class="group">${rows.map(m => `
+    <button class="row vis" data-open="${esc(m[M.id])}">
+      <div class="grow"><div style="font-weight:600">${esc(m[M.id])}</div><div class="sub">${esc(m[M.brand])} ${esc(m[M.model])} · ${esc(m[M.factory])}</div></div>
+      ${pill(m[M.status])}${ICON.chev}</button>`).join('')}</div>` : `<div class="empty">Ничего не найдено</div>`;
+}
+
+/* ---------- Статистика ---------- */
+function bars(rows, color) {
+  const max = Math.max(1, ...rows.map(r => r.v));
+  return rows.map(r => `<div class="hbar"><div class="l"><span>${esc(r.label)}</span><span>${esc(r.text)}</span></div><div class="t"><i style="--w:${r.v / max * 100}%;background:${color}"></i></div></div>`).join('');
+}
+function renderStats() {
+  const D = S.data, ms = scoped(), facs = scopeFactories(), t = calcTotals(ms, facs), tot = t[t.length - 1], fac = t.slice(1, t.length - 1);
+  const by = {}; D.statuses.forEach(s => by[s] = 0); ms.forEach(m => by[m[M.status]] = (by[m[M.status]] || 0) + 1);
+  const entries = Object.keys(by).filter(k => by[k] > 0);
+  const R = 52, C = 2 * Math.PI * R; let acc = 0;
+  const segs = entries.map(k => {
+    const len = ms.length ? by[k] / ms.length * C : 0; const el = `<circle class="seg" cx="66" cy="66" r="${R}" stroke="${sc(k)}" stroke-dasharray="${Math.max(0, len - 2)} ${C}" stroke-dashoffset="${-acc}"/>`; acc += len; return el;
+  }).join('');
+  const dl = entries.map(k => `<div><span><i class="dot" style="background:${sc(k)}"></i>${esc(k)}</span><span>${by[k]}</span></div>`).join('');
+  const top = ms.filter(m => num(m[M.repair]) > 0).sort((a, b) => num(b[M.repair]) - num(a[M.repair])).slice(0, 5);
+  const sold = ms.filter(m => m[M.status] === 'Продана');
+  const avgRepair = ms.length ? num(tot[7]) / ms.length : 0;
+  const multi = fac.length > 1;
+  $('#screen-stats').innerHTML = head('Статистика') + scopeChip() + `
+    <div class="kpis rise">
+      <div class="kpi"><div class="k">Машинок</div><div class="v">${esc(tot[1])}</div></div>
+      <div class="kpi"><div class="k">Продано</div><div class="v">${sold.length}</div></div>
+      ${can('money') ? `<div class="kpi"><div class="k">Выручка</div><div class="v">${esc(tot[8])}</div></div>
+      <div class="kpi"><div class="k">Прибыль</div><div class="v" style="color:${num(tot[9]) < 0 ? 'var(--red-t)' : 'var(--green-t)'}">${esc(tot[9])}</div></div>` : ''}
+    </div>
+    <div class="group-title">По статусам</div>
+    <div class="panel rise" style="animation-delay:80ms"><div class="donut-wrap">
+      <div class="donut"><svg viewBox="0 0 132 132" aria-hidden="true"><circle cx="66" cy="66" r="${R}" stroke="var(--fill)"/>${segs}</svg><div class="mid"><b>${ms.length}</b><span>всего</span></div></div>
+      <div class="dl">${dl || '<span style="color:var(--secondary)">Нет данных</span>'}</div></div></div>
+    ${!can('money') ? '' : multi ? `<div class="group-title">Деньги в остатке по фабрикам</div>
+    <div class="panel rise" style="animation-delay:140ms">${bars(fac.map(r => ({ label: r[0], v: num(r[6]), text: r[6] })), 'var(--blue)')}</div>
+    <div class="group-title">Расходы на ремонт по фабрикам</div>
+    <div class="panel rise" style="animation-delay:200ms">${bars(fac.map(r => ({ label: r[0], v: num(r[7]), text: r[7] })), 'var(--orange)')}
+      <div class="note" style="margin:14px 0 0">В среднем на машинку: ${fmt(avgRepair)}</div></div>
+    <div class="group-title">Прибыль по фабрикам</div>
+    <div class="panel rise" style="animation-delay:260ms">${bars(fac.map(r => ({ label: r[0], v: Math.max(0, num(r[9])), text: r[9] })), 'var(--green)')}</div>`
+    : `<div class="group-title">Деньги</div>
+    <div class="panel rise" style="animation-delay:140ms">${bars([{ label: 'Деньги в остатке', v: num(tot[6]), text: tot[6] }], 'var(--blue)')}${bars([{ label: 'Расходы на ремонт', v: num(tot[7]), text: tot[7] }], 'var(--orange)')}
+      <div class="note" style="margin:14px 0 0">В среднем на машинку: ${fmt(avgRepair)}</div></div>`}
+    ${top.length && can('money') ? `<div class="group-title">Самые дорогие в ремонте</div><div class="group rise" style="animation-delay:300ms">${top.map(m => `
+      <button class="row" data-open="${esc(m[M.id])}"><div class="grow"><div style="font-weight:600">${esc(m[M.id])}</div><div class="sub">${esc(m[M.brand])} ${esc(m[M.model])} · ${esc(m[M.factory])}</div></div><div class="value">${esc(m[M.repair])}</div>${ICON.chev}</button>`).join('')}</div>` : ''}`;
+}
+
+/* ---------- Журнал ---------- */
+async function loadJournal() {
+  const el = $('#screen-journal');
+  if (!S.journal) el.innerHTML = `<div class="large-title">Журнал</div>` + Array.from({ length: 6 }, () => '<div class="skel" style="height:56px;margin-bottom:8px"></div>').join('');
+  try { S.journal = await api('activity'); } catch (e) { el.innerHTML = `<div class="large-title">Журнал</div><div class="msg">${esc(e.message)}</div>`; return; }
+  renderJournal();
+}
+function renderJournal() {
+  const ids = new Set(scoped().map(m => m[M.id]));
+  const ev = S.journal.events.filter(e => e.kind === 'archive' || ids.has(e.id)), el = $('#screen-journal');
+  const colors = { move: 'var(--blue)', repair: 'var(--orange)', archive: 'var(--red)' };
+  const icons = { move: ICON.move, repair: ICON.wrench, archive: ICON.trash };
+  el.innerHTML = head('Журнал') + scopeChip() + `
+    ${can('restore') ? `<div class="group"><button class="row" data-archive><div class="hdot" style="background:var(--gray)">${ICON.trash}</div><div class="grow">Архив</div><div class="value">Восстановить</div>${ICON.chev}</button></div>` : ''}
+    ${ev.length ? `<div class="group-title">Последние события</div><div class="group timeline rise">${ev.map(e => `
+      <button class="row vis" ${exists(e.id) ? `data-open="${esc(e.id)}"` : ''}><div class="hdot" style="background:${colors[e.kind]}">${icons[e.kind]}</div>
+      <div class="grow"><div>${esc(e.id)} · ${esc(e.text)}</div><div class="sub">${esc(e.sub || '')}</div></div><div class="value" style="font-size:13px">${esc(e.date)}</div></button>`).join('')}</div>` : '<div class="empty">Событий пока нет</div>'}`;
+}
+const exists = id => S.data.machines.some(m => m[M.id] === id);
+
+function renderAll() { renderOverview(); renderMachines(); renderStats(); if (S.journal) renderJournal(); }
+
+/* ---------- Вкладки ---------- */
+function setTab(tab) {
+  if (tab === S.tab) { $('#screen-' + tab).scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  S.tab = tab; haptic.tap();
+  document.querySelectorAll('.tab').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  const order = ['overview', 'machines', 'stats', 'journal'], ni = order.indexOf(tab);
+  document.querySelectorAll('.screen').forEach(s => {
+    const i = order.indexOf(s.id.replace('screen-', ''));
+    s.classList.toggle('active', i === ni);
+    s.classList.toggle('before', i < ni);
+  });
+  replay($('#screen-' + tab));
+  if (tab === 'journal') loadJournal();
+  $('#tabInd').style.setProperty('--i', ['overview', 'machines', 'stats', 'journal'].indexOf(tab));
+  $('#tabbar').classList.remove('mini');
+  syncNav();
+}
+/* заново проигрывает появление карточек, полосок и диаграммы на открытом экране */
+function replay(screen) {
+  screen.querySelectorAll('.rise, .bar span, .hbar i, .donut .seg').forEach(el => {
+    const d = el.style.animationDelay;
+    el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; el.style.animationDelay = d;
+  });
+}
+function syncNav() {
+  const s = $('#screen-' + S.tab); $('#navTitle').textContent = s.dataset.title;
+  $('#nav').classList.toggle('solid', s.scrollTop > 30);
+  $('#addBtn').classList.toggle('hidden', S.tab !== 'machines');
+}
+/* панель сжимается при прокрутке вниз и возвращается при прокрутке вверх */
+document.querySelectorAll('.screen').forEach(s => {
+  let last = 0;
+  s.addEventListener('scroll', () => {
+    if (!s.classList.contains('active')) return;
+    syncNav();
+    const y = s.scrollTop, d = y - last;
+    if (Math.abs(d) > 6) { $('#tabbar').classList.toggle('mini', d > 0 && y > 80); last = y; }
+  }, { passive: true });
+});
+
+/* ---------- Лист и навигация внутри него ---------- */
+const sheet = $('#sheet'), scrim = $('#scrim');
+let views = [];
+const setInert = on => ['main', '#nav', '#tabbar'].forEach(s => { const el = $(s); if (el) { el.inert = on; if (on) el.setAttribute('aria-hidden', 'true'); else el.removeAttribute('aria-hidden'); } });
+function closeSheet() {
+  sheet.classList.remove('on'); scrim.classList.remove('on');
+  document.body.classList.remove('sheet-open'); document.body.style.removeProperty('--sp'); setInert(false);
+  setTimeout(() => { if (!sheet.classList.contains('on')) { views.forEach(v => v.remove()); views = []; } }, 580);
+}
+function pushView(html) {
+  const v = document.createElement('div'); v.className = 'view enter'; v.innerHTML = html; sheet.appendChild(v);
+  const prev = views[views.length - 1];
+  views.push(v);
+  if (!sheet.classList.contains('on')) { v.classList.remove('enter'); sheet.classList.add('on'); scrim.classList.add('on'); document.body.classList.add('sheet-open'); setInert(true); }
+  else { void v.offsetWidth; v.classList.remove('enter'); if (prev) prev.classList.add('below'); }
+  stagger(v);
+  return v;
+}
+/* содержимое листа появляется по очереди */
+function stagger(v) {
+  v.querySelectorAll('.view-body > *').forEach((el, i) => {
+    if (el.classList.contains('rise') || el.classList.contains('skel')) return;
+    el.classList.add('stg'); el.style.animationDelay = (120 + i * 55) + 'ms';
+  });
+}
+function popView() {
+  if (views.length < 2) return closeSheet();
+  const v = views.pop(); const prev = views[views.length - 1];
+  v.classList.add('enter'); prev.classList.remove('below');
+  setTimeout(() => v.remove(), 520);
+}
+scrim.addEventListener('click', closeSheet);
+/* свайп вниз с верхней части листа закрывает его */
+(function () {
+  let y0 = 0, dy = 0, on = false;
+  sheet.addEventListener('touchstart', e => {
+    const body = e.target.closest('.view-body');
+    const fromTop = e.touches[0].clientY - sheet.getBoundingClientRect().top < 64;
+    if (!fromTop && !(body && body.scrollTop === 0)) return;
+    y0 = e.touches[0].clientY; dy = 0; on = true;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (!on) return; dy = Math.max(0, e.touches[0].clientY - y0);
+    if (dy > 8) { sheet.classList.add('drag'); document.body.classList.add('dragging'); sheet.style.transform = `translateY(${dy}px)`; scrim.style.opacity = Math.max(0, 1 - dy / 500); document.body.style.setProperty('--sp', Math.min(dy / 420, 1)); }
+  }, { passive: true });
+  sheet.addEventListener('touchend', () => {
+    if (!on) return; on = false; sheet.classList.remove('drag'); document.body.classList.remove('dragging'); sheet.style.transform = ''; scrim.style.opacity = '';
+    if (dy > 110) closeSheet(); else document.body.style.setProperty('--sp', 0);
+  });
+})();
+
+/* ---------- Карточка машинки ---------- */
+async function openMachine(id) {
+  haptic.soft();
+  const v = pushView(`<div class="view-head"><span></span><button class="done" data-close>Закрыть</button></div><div class="view-body"><div class="skel" style="height:90px;margin-bottom:14px"></div><div class="skel" style="height:200px"></div></div>`);
+  try {
+    const d = await api('detail', { id });
+    v.innerHTML = detailHtml(d); v.dataset.id = d.id; v._d = d; stagger(v);
+  } catch (e) {
+    v.querySelector('.view-body').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+let CUR = null; // данные открытой машинки
+function detailHtml(d) {
+  CUR = d;
+  const info = (k, val) => val ? `<div class="row"><div class="grow">${k}</div><div class="value">${esc(val)}</div></div>` : '';
+  const hist = d.history.length ? `<div class="group-title">История</div><div class="group timeline">${d.history.map(h => `
+    <${can('delHist') ? 'button' : 'div'} class="row" ${can('delHist') ? `data-hist="${h.kind}|${h.row}"` : ''}><div class="hdot" style="background:${h.kind === 'move' ? 'var(--blue)' : 'var(--orange)'}">${h.kind === 'move' ? ICON.move : ICON.wrench}</div>
+    <div class="grow"><div>${esc(h.text)}</div><div class="sub">${esc(h.sub || '')}</div></div><div class="value" style="font-size:13px">${esc(h.date)}</div></${can('delHist') ? 'button' : 'div'}>`).join('')}</div>${can('delHist') ? '<div class="note" style="margin-top:-12px">Нажмите на запись, чтобы удалить её в архив.</div>' : ''}` : '';
+  const sold = d.status === 'Продана';
+  return `<div class="view-head"><span></span><button class="done" data-close>Закрыть</button></div>
+  <div class="view-body">
+    <div class="hero rise"><div class="id">${esc(d.id)}</div><div class="name">${esc(d.brand)} ${esc(d.model)}</div><div style="margin-top:10px">${pill(d.status)}</div></div>
+    <div class="actions">
+      <button class="btn" data-act="move">Передать</button>
+      <button class="btn tint" data-act="${d.openRepair ? 'done' : 'repair'}">${d.openRepair ? 'Закрыть ремонт' : 'В ремонт'}</button>
+    </div>
+    ${can('sell') || can('status') || can('update') ? `<div class="group rise" style="animation-delay:60ms">
+      ${can('sell') ? `<button class="row blue" data-act="sell"><div class="grow">${sold ? 'Изменить продажу' : 'Продать'}</div>${ICON.chev}</button>` : ''}
+      ${can('status') ? `<button class="row blue" data-act="status"><div class="grow">Сменить статус</div>${ICON.chev}</button>` : ''}
+      ${can('update') ? `<button class="row blue" data-act="edit"><div class="grow">Изменить данные</div>${ICON.chev}</button>` : ''}
+    </div>` : ''}
+    <div class="group rise" style="animation-delay:100ms">
+      ${info('Фабрика сейчас', d.factory)}${info('Тип', d.type)}${info('Серийный номер', d.serial)}${info('Куплена', d.bought)}${can('money') ? info('Цена покупки', d.buy) + info('Расходы на ремонт', d.repairCost) + info('Себестоимость', d.cost) : ''}
+      ${can('money') ? info('Цена продажи', d.sale) + info('Прибыль', d.profit) : ''}${info('Дата продажи', d.soldDate)}${info('Покупатель', d.buyer)}${info('Примечание', d.note)}
+    </div>
+    ${hist}
+    ${can('delete') ? '<div class="group"><button class="row red center" data-act="delete">Удалить машинку</button></div>' : ''}
+  </div>`;
+}
+
+/* ---------- Формы ---------- */
+function formView(title, body, label, opts = {}) {
+  return pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>${esc(title)}</div>
+    <div class="view-body">${body}<div class="err" data-err role="alert"></div><button class="btn ${opts.danger ? 'danger' : ''} wide" data-submit>${esc(label)}</button></div>`);
+}
+function formData(v) {
+  const o = {}; v.querySelectorAll('[data-f]').forEach(i => o[i.dataset.f] = i.value.trim()); o.sel = v.dataset.sel; return o;
+}
+const input = (f, label, val = '', attrs = '') => `<label><span>${label}</span><input data-f="${f}" value="${esc(val)}" ${attrs}></label>`;
+function choice(options, selected) {
+  return `<div class="group">${options.map(o => `<button class="row ${o === selected ? 'on' : ''}" data-opt="${esc(o)}"><div class="grow">${esc(o)}</div>${ICON.check}</button>`).join('')}</div>`;
+}
+function wireChoice(v, selected) {
+  v.dataset.sel = selected || '';
+  v.addEventListener('click', e => {
+    const o = e.target.closest('[data-opt]'); if (!o) return;
+    v.dataset.sel = o.dataset.opt; haptic.tap();
+    v.querySelectorAll('[data-opt]').forEach(b => b.classList.toggle('on', b === o));
+  });
+}
+const TICK = '<svg class="tick" viewBox="0 0 26 26" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M6 13.5l5 5L20 8"/></svg>';
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function submit(v, fn, okText) {
+  const btn = $('[data-submit]', v), err = $('[data-err]', v);
+  err.textContent = ''; const label = btn.textContent; btn.classList.add('busy'); btn.innerHTML = '<i class="spin"></i>';
+  try {
+    const r = await fn();
+    btn.classList.add('done'); btn.innerHTML = TICK; haptic.ok(); toast(typeof okText === 'function' ? okText(r) : okText, true);
+    await sleep(600); closeSheet(); await load();
+  } catch (e) {
+    haptic.bad(); err.textContent = e.message; err.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); btn.classList.remove('busy'); btn.textContent = label;
+    btn.classList.remove('shake'); void btn.offsetWidth; btn.classList.add('shake');
+  }
+}
+/* лёгкая вибрация при нажатии на кнопки */
+document.addEventListener('pointerdown', e => { if (e.target.closest('.btn, .chip, .nav-btn, .seg button')) haptic.soft(); }, { passive: true });
+const datalists = () => {
+  const brands = [...new Set(S.data.machines.map(m => m[M.brand]).filter(Boolean))];
+  return `<datalist id="dl-brand">${brands.map(b => `<option value="${esc(b)}">`).join('')}</datalist><datalist id="dl-type">${S.data.types.map(b => `<option value="${esc(b)}">`).join('')}</datalist>`;
+};
+
+function actAdd() {
+  const fs = S.data.factories, def = S.factory !== '*' && fs.includes(S.factory) ? S.factory : fs[0];
+  const v = formView('Новая машинка', `
+    <div class="field">
+      ${input('brand', 'Марка', '', 'list="dl-brand" placeholder="Juki" autocomplete="off"')}
+      ${input('model', 'Модель', '', 'placeholder="DDL-8700" autocomplete="off"')}
+      ${input('type', 'Тип', '', 'list="dl-type" placeholder="Необязательно" autocomplete="off"')}
+      ${input('serial', 'Серийный №', '', 'placeholder="Необязательно" autocomplete="off"')}
+    </div>
+    <div class="field">
+      ${input('bought', 'Дата покупки', todayIso(), 'type="date"')}
+      ${can('money') ? input('price', 'Цена покупки', '', 'inputmode="decimal" placeholder="0"') : ''}
+    </div>
+    <div class="group-title">Фабрика</div>${choice(fs, def)}
+    <div class="field">${input('note', 'Примечание', '', 'placeholder="Необязательно" autocomplete="off"')}</div>
+    <div class="note">Инвентарный номер присвоится автоматически.</div>${datalists()}`, 'Добавить');
+  wireChoice(v, def);
+  $('[data-submit]', v).onclick = () => submit(v, () => { const f = formData(v); return api('add', Object.assign(f, { factory: f.sel })); }, r => `${r.id} добавлена`);
+}
+function actEdit() {
+  const d = CUR;
+  const v = formView('Изменить данные', `
+    <div class="field">
+      ${input('brand', 'Марка', d.brand, 'list="dl-brand" autocomplete="off"')}
+      ${input('model', 'Модель', d.model, 'autocomplete="off"')}
+      ${input('type', 'Тип', d.type, 'list="dl-type" autocomplete="off"')}
+      ${input('serial', 'Серийный №', d.serial, 'autocomplete="off"')}
+    </div>
+    <div class="field">
+      ${input('bought', 'Дата покупки', toIso(d.bought), 'type="date"')}
+      ${input('price', 'Цена покупки', d.buy ? num(d.buy) : '', 'inputmode="decimal" placeholder="0"')}
+    </div>
+    <div class="field">${input('note', 'Примечание', d.note, 'autocomplete="off"')}</div>${datalists()}`, 'Сохранить');
+  $('[data-submit]', v).onclick = () => submit(v, () => api('update', Object.assign(formData(v), { id: d.id })), 'Сохранено');
+}
+function actMove() {
+  const d = CUR, options = (S.data.destinations || S.data.factories).filter(f => f !== d.factory);
+  const v = formView('Передать', `
+    <div class="group-title">Куда</div>${choice(options, options[0])}
+    <div class="field">${input('recv', 'Кто принял', '', 'placeholder="Необязательно" autocomplete="off"')}</div>
+    <div class="note">Сейчас: ${esc(d.factory || '—')}</div>`, 'Передать');
+  wireChoice(v, options[0]);
+  $('[data-submit]', v).onclick = () => { const f = formData(v); submit(v, () => api('move', { id: d.id, to: f.sel, recv: f.recv }), `${d.id} передана: ${f.sel}`); };
+}
+function actRepair() {
+  const d = CUR;
+  const v = formView('Ремонт', `
+    <div class="field">
+      ${input('desc', 'Поломка', '', 'placeholder="Что случилось" autocomplete="off"')}
+      ${input('cost', 'Стоимость', '', 'inputmode="decimal" placeholder="0"')}
+      ${input('who', 'Кто чинит', '', 'placeholder="Необязательно" autocomplete="off"')}
+    </div>`, 'Записать ремонт');
+  $('[data-submit]', v).onclick = () => { const f = formData(v); submit(v, () => api('repair', { id: d.id, desc: f.desc, cost: f.cost || '0', who: f.who }), `${d.id} в ремонте`); };
+}
+function actDone() {
+  const d = CUR; let idx = 0; const st = ['На складе', 'В работе'];
+  const v = formView('Закрыть ремонт', `
+    <div class="group-title">Вернуть машинку</div>
+    <div class="seg"><div class="thumb"></div><button data-seg="0">На складе</button><button data-seg="1">В работе</button></div>`, 'Закрыть ремонт');
+  v.addEventListener('click', e => { const b = e.target.closest('[data-seg]'); if (!b) return; idx = Number(b.dataset.seg); haptic.tap(); $('.thumb', v).style.transform = `translateX(${idx * 100}%)`; });
+  $('[data-submit]', v).onclick = () => submit(v, () => api('done', { id: d.id, status: st[idx] }), `Ремонт ${d.id} закрыт`);
+}
+function actSell() {
+  const d = CUR;
+  const v = formView(d.status === 'Продана' ? 'Продажа' : 'Продать', `
+    <div class="field">
+      ${input('price', 'Цена продажи', d.sale ? num(d.sale) : '', 'inputmode="decimal" placeholder="0"')}
+      ${input('date', 'Дата', toIso(d.soldDate) || todayIso(), 'type="date"')}
+      ${input('buyer', 'Покупатель', d.buyer, 'placeholder="Необязательно" autocomplete="off"')}
+    </div>
+    <div class="note">Себестоимость: ${esc(d.cost || '—')}. Статус станет «Продана».</div>`, 'Сохранить продажу');
+  $('[data-submit]', v).onclick = () => submit(v, () => api('sell', Object.assign(formData(v), { id: d.id })), `${d.id} продана`);
+}
+function actStatus() {
+  const d = CUR;
+  const v = formView('Статус', `<div class="group-title">Выберите статус</div>${choice(S.data.statuses, d.status)}`, 'Сохранить');
+  wireChoice(v, d.status);
+  $('[data-submit]', v).onclick = () => submit(v, () => api('status', { id: d.id, status: v.dataset.sel }), 'Статус обновлён');
+}
+function actDelete() {
+  const d = CUR;
+  haptic.warn();
+  const v = formView('Удалить', `
+    <div class="hero"><div class="id">${esc(d.id)}</div><div class="name">${esc(d.brand)} ${esc(d.model)}</div></div>
+    <div class="msg">Машинка исчезнет из списка и статистики. Запись сохранится во вкладке «Архив», её можно восстановить из раздела Журнал.</div>`, 'Удалить в архив', { danger: true });
+  $('[data-submit]', v).onclick = () => submit(v, () => api('delete', { id: d.id }), `${d.id} перенесена в архив`);
+}
+function actDelHist(kind, row) {
+  const d = CUR; const h = d.history.find(x => x.kind === kind && String(x.row) === String(row)); if (!h) return;
+  haptic.warn();
+  const v = formView('Удалить запись', `
+    <div class="group"><div class="row"><div class="hdot" style="background:${kind === 'move' ? 'var(--blue)' : 'var(--orange)'}">${kind === 'move' ? ICON.move : ICON.wrench}</div>
+      <div class="grow"><div>${esc(h.text)}</div><div class="sub">${esc(h.sub || '')}</div></div><div class="value" style="font-size:13px">${esc(h.date)}</div></div></div>
+    <div class="msg">Запись уйдёт в архив. Расходы и текущая фабрика пересчитаются.</div>`, 'Удалить запись', { danger: true });
+  $('[data-submit]', v).onclick = () => submit(v, () => api('delHist', { id: d.id, kind, row }), 'Запись удалена');
+}
+
+/* ---------- Архив ---------- */
+async function openArchive() {
+  haptic.soft();
+  const v = pushView(`<div class="view-head"><span></span>Архив<button class="done" data-close>Закрыть</button></div><div class="view-body"><div class="skel" style="height:56px;margin-bottom:8px"></div><div class="skel" style="height:56px"></div></div>`);
+  try {
+    const r = await api('archive');
+    v.querySelector('.view-body').innerHTML = r.items.length ? `<div class="group-title">Удалённые машинки</div><div class="group">${r.items.map(i => `
+      <button class="row" data-restore="${i.row}"><div class="grow"><div style="font-weight:600">${esc(i.id)}</div><div class="sub">${esc(i.text)} · удалил ${esc(i.who)}, ${esc(i.date)}</div></div><div class="value" style="color:var(--blue)">Вернуть</div></button>`).join('')}</div>` : `<div class="empty">Архив пуст</div>`;
+    v._items = r.items; stagger(v);
+  } catch (e) { v.querySelector('.view-body').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function actRestore(row) {
+  const av = views[views.length - 1]; const it = (av._items || []).find(i => String(i.row) === String(row)); if (!it) return;
+  const v = formView('Восстановить', `
+    <div class="hero"><div class="id">${esc(it.id)}</div><div class="name">${esc(it.text)}</div></div>
+    <div class="msg">Машинка вернётся в список со всеми данными.</div>`, 'Восстановить');
+  $('[data-submit]', v).onclick = () => submit(v, () => api('restore', { row }), r => `${r.id} восстановлена`);
+}
+
+/* ---------- Уведомление ---------- */
+let toastT;
+function toast(text, good) {
+  const t = $('#toast'); t.innerHTML = (good ? ICON.ok : ICON.warn) + `<span>${esc(text)}</span>`;
+  t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 2600);
+}
+
+/* ---------- Клавиатура ---------- */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && sheet.classList.contains('on')) { e.preventDefault(); views.length > 1 ? popView() : closeSheet(); return; }
+  if (e.key === 'Enter' && !e.isComposing && e.target.matches && e.target.matches('.view input:not([type="search"])')) {
+    const b = e.target.closest('.view').querySelector('[data-submit]');
+    if (b && !b.classList.contains('busy')) { e.preventDefault(); e.target.blur(); b.click(); }
+  }
+});
+
+/* ---------- Подвижная плашка нижней панели ---------- */
+let tabDragged = false;
+(function () {
+  const bar = $('#tabbar'), ind = $('#tabInd'), tabs = [...bar.querySelectorAll('.tab')], names = tabs.map(t => t.dataset.tab);
+  let id = null, rect, w, x0 = 0, startX = 0, active = false, idx = 0, lastX = 0, lastT = 0, vel = 0;
+  const clampIdx = i => Math.max(0, Math.min(names.length - 1, i));
+  bar.addEventListener('pointerdown', e => {
+    id = e.pointerId; rect = bar.getBoundingClientRect(); w = (rect.width - 8) / names.length;
+    startX = lastX = e.clientX; lastT = performance.now(); active = false; vel = 0;
+    idx = names.indexOf(S.tab);
+  });
+  bar.addEventListener('pointermove', e => {
+    if (id !== e.pointerId) return;
+    if (!active) {
+      if (Math.abs(e.clientX - startX) < 6) return;
+      active = true; tabDragged = true; try { bar.setPointerCapture(id); } catch (err) {} ind.classList.add('drag'); bar.classList.remove('mini'); haptic.soft();
+    }
+    const now = performance.now(), dt = Math.max(1, now - lastT);
+    vel = vel * .7 + ((e.clientX - lastX) / dt) * .3; lastX = e.clientX; lastT = now;
+    const cx = e.clientX - rect.left - 4;                // центр плашки под пальцем
+    let x = cx - w / 2;
+    const min = 0, max = w * (names.length - 1);
+    if (x < min) x = min + (x - min) * .35;              // упругий край
+    if (x > max) x = max + (x - max) * .35;
+    const stretch = 1.12 + Math.min(Math.abs(vel) * .12, .12); // тянется от скорости
+    ind.style.transform = `translateX(${x}px) scale(${stretch}, 1.1)`;
+    const i = clampIdx(Math.floor(cx / w));
+    tabs.forEach((t, k) => t.classList.toggle('peek', k === i));
+    if (i !== idx) { idx = i; haptic.tap(); }
+  });
+  const end = e => {
+    if (id !== e.pointerId) return;
+    id = null;
+    if (!active) return;                                 // обычное нажатие обработает click
+    active = false; ind.classList.remove('drag'); ind.style.transform = '';
+    tabs.forEach(t => t.classList.remove('peek'));
+    setTab(names[idx]);
+    ind.style.setProperty('--i', idx);
+    setTimeout(() => { tabDragged = false; }, 60);
+  };
+  bar.addEventListener('pointerup', end);
+  bar.addEventListener('pointercancel', end);
+})();
+
+/* ---------- События ---------- */
+const ACTIONS = { move: actMove, repair: actRepair, done: actDone, sell: actSell, status: actStatus, edit: actEdit, delete: actDelete };
+document.addEventListener('click', e => {
+  if (tabDragged) return;                                // клик после перетаскивания плашки не нужен
+  const t = e.target;
+  const tab = t.closest('[data-tab]'); if (tab) return setTab(tab.dataset.tab);
+  const chip = t.closest('[data-chip]'); if (chip) { S.filter = chip.dataset.chip; haptic.tap(); renderMachines(); const n = [...document.querySelectorAll('.chip')].find(c => c.dataset.chip === S.filter); if (n) n.classList.add('pop'); return; }
+  const fac = t.closest('[data-factory]'); if (fac) { S.filter = fac.dataset.factory; S.q = ''; const q = $('#q'); if (q) q.value = ''; renderMachines(); return setTab('machines'); }
+  const open = t.closest('[data-open]'); if (open) return openMachine(open.dataset.open);
+  if (t.closest('[data-close]')) return closeSheet();
+  if (t.closest('[data-back]')) return popView();
+  if (t.closest('[data-archive]')) return openArchive();
+  const rest = t.closest('[data-restore]'); if (rest) return actRestore(rest.dataset.restore);
+  const hist = t.closest('[data-hist]'); if (hist) { const [k, r] = hist.dataset.hist.split('|'); return actDelHist(k, r); }
+  if (t.closest('[data-profile]')) return openProfile();
+  if (t.closest('[data-switch]')) return openSwitch();
+  const sf = t.closest('[data-setf]'); if (sf) return setFactoryTo(sf.dataset.setf);
+  if (t.closest('[data-changepin]')) return actChangePin();
+  if (t.closest('[data-accounts]')) return openAccounts();
+  const ac = t.closest('[data-acc]'); if (ac) return accForm(ac.dataset.acc);
+  if (t.closest('[data-accnew]')) return accForm(null);
+  if (t.closest('[data-logout]')) return doLogout();
+  const act = t.closest('[data-act]'); if (act) { const f = ACTIONS[act.dataset.act]; if (f) f(); }
+});
+$('#refresh').addEventListener('click', () => { haptic.soft(); load(); });
+$('#addBtn').addEventListener('click', () => { haptic.soft(); actAdd(); });
+
+
+/* ---------- Вход по PIN ---------- */
+const authEl = $('#auth');
+const LOGO = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v13"/><path d="M9 16l3 5 3-5"/><path d="M8 7c3 1 5 1 8 0"/></svg>';
+const DEL_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 5H9l-6 7 6 7h11a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1z"/><path d="M13 9.5l5 5M18 9.5l-5 5"/></svg>';
+let pinPress = null, authShown = false;
+function showAuth(html) {
+  authShown = true; authEl.classList.remove('out', 'hidden'); authEl.innerHTML = html; setInert(true); pinPress = null;
+}
+function hideAuth() {
+  authShown = false; pinPress = null; authEl.classList.add('out'); setInert(false);
+  setTimeout(() => { if (!authShown) { authEl.classList.add('hidden'); authEl.innerHTML = ''; } }, 600);
+}
+function onAuthLost() {
+  if (authShown) return;
+  S.token = ''; try { localStorage.removeItem('sm_token'); } catch (e) {}
+  closeSheet(); startLogin('Сессия закончилась. Введите PIN ещё раз.');
+}
+async function startLogin(note) {
+  let w = null; try { w = await api('whoami'); } catch (e) { return authDenied(e.message); }
+  if (!w.registered) return authDenied('Нет доступа', w.id);
+  S.user = S.user || { name: w.name };
+  authPin(w.hasPin ? 'login' : 'create', w, note);
+}
+function authDenied(msg, id) {
+  showAuth(`<div class="auth-logo">${LOGO}</div><h1>${esc(msg)}</h1>
+    <p class="sub-t">${id ? 'Ваш аккаунт не найден или отключён. Передайте этот Telegram ID владельцу, чтобы вас добавили:' : 'Откройте приложение из Telegram.'}</p>
+    ${id ? `<div class="idbox" aria-label="Ваш Telegram ID">${esc(id)}</div>` : ''}
+    <button class="auth-link" onclick="location.reload()">Проверить снова</button>`);
+}
+function authPin(mode, w, note) {
+  let pin = '', first = '', step = mode === 'create' ? 1 : 0, busy = false, locked = (w && w.lockedMin > 0) ? w.lockedMin : 0;
+  const title = () => mode === 'create' ? (step === 1 ? 'Придумайте PIN' : 'Повторите PIN') : 'Введите PIN';
+  const sub = () => locked ? `Вход заблокирован. Попробуйте через ${locked} мин.` : (note || (mode === 'create' ? (step === 1 ? `${esc(S.user && S.user.name || '')}, задайте PIN из 4 цифр. Он нужен для входа.` : 'Введите тот же PIN ещё раз.') : `${esc(S.user && S.user.name || '')}, введите PIN для входа.`));
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'].map(k => k === '' ? '<span class="key blank"></span>' : k === 'del' ? `<button class="key del" data-k="del" aria-label="Удалить цифру">${DEL_ICON}</button>` : `<button class="key" data-k="${k}">${k}</button>`).join('');
+  showAuth(`<div class="auth-logo">${LOGO}</div><h1 id="aTitle">${title()}</h1><p class="sub-t" id="aSub" role="status" aria-live="polite">${sub()}</p>
+    <div class="dots" id="dots" role="img" aria-label="Введено цифр: 0 из 4"><i></i><i></i><i></i><i></i></div><div class="pad">${keys}</div>
+    ${DEMO ? '<div class="auth-hint">Демо-режим: PIN 1234</div>' : ''}`);
+  const dots = $('#dots'), sb = $('#aSub');
+  const paint = () => { dots.querySelectorAll('i').forEach((d, i) => d.classList.toggle('on', i < pin.length)); dots.setAttribute('aria-label', `Введено цифр: ${pin.length} из 4`); };
+  const say = (t, bad) => { sb.textContent = t; sb.classList.toggle('bad', !!bad); };
+  const lock = () => authEl.querySelectorAll('.key').forEach(k => { k.disabled = true; });
+  const fail = msg => { haptic.bad(); dots.classList.remove('shake'); void dots.offsetWidth; dots.classList.add('shake'); say(msg, true); pin = ''; setTimeout(paint, 350); };
+  if (locked) lock();
+  async function done() {
+    busy = true;
+    try {
+      if (mode === 'create') {
+        if (step === 1) { first = pin; pin = ''; step = 2; $('#aTitle').textContent = title(); say(sub()); setTimeout(paint, 150); busy = false; return; }
+        if (pin !== first) { step = 1; first = ''; $('#aTitle').textContent = title(); fail('PIN не совпал. Придумайте заново.'); busy = false; return; }
+        const r = await api('setpin', { pin }); return afterLogin(r);
+      }
+      const r = await api('login', { pin }); return afterLogin(r);
+    } catch (e) {
+      busy = false;
+      if (e.code === 'nopin') return authPin('create', w);
+      const m = /через (\d+) мин/.exec(e.message) || /на (\d+) минут/.exec(e.message);
+      if (m) { locked = Number(m[1]); fail(e.message); lock(); return; }
+      fail(e.message);
+    }
+  }
+  pinPress = k => {
+    if (busy || locked) return;
+    if (k === 'del') { pin = pin.slice(0, -1); paint(); return; }
+    if (pin.length >= 4) return;
+    pin += k; haptic.tap(); paint();
+    if (pin.length === 4) setTimeout(done, 120);
+  };
+  authEl.onclick = e => { const b = e.target.closest('[data-k]'); if (b) pinPress && pinPress(b.dataset.k); };
+}
+document.addEventListener('keydown', e => {
+  if (!authShown || !pinPress) return;
+  if (/^[0-9]$/.test(e.key)) pinPress(e.key); else if (e.key === 'Backspace') pinPress('del');
+});
+async function afterLogin(r) {
+  S.token = r.token; try { localStorage.setItem('sm_token', r.token); } catch (e) {}
+  S.user = { name: r.name, role: r.role }; S.factory = r.factory || '';
+  await fetchData();
+  if (S.factory) enterApp(); else authFactory();
+}
+function authFactory() {
+  const fs = S.data.factories;
+  showAuth(`<div class="auth-logo">${LOGO}</div><h1>Выберите фабрику</h1>
+    <p class="sub-t">${esc(S.user.name)}, на какой фабрике вы работаете сегодня? Её можно сменить в любой момент.</p>
+    <div class="fchoices">${fs.map(f => `<button class="fcard" data-f="${esc(f)}"><span>${esc(f)}</span>${ICON.chev}</button>`).join('')}
+    ${fs.length > 1 ? `<button class="fcard all" data-f="*"><span>Все мои фабрики</span>${ICON.chev}</button>` : ''}</div>
+    <div class="err" id="fErr" role="alert" style="margin:12px 0 0"></div>
+    <button class="auth-link" data-logout>Выйти</button>`);
+  authEl.onclick = async e => {
+    const c = e.target.closest('[data-f]'); if (!c) return;
+    c.classList.add('sel'); haptic.tap();
+    try { const r = await api('setFactory', { factory: c.dataset.f }); S.factory = r.factory; await sleep(250); enterApp(); }
+    catch (err) { c.classList.remove('sel'); $('#fErr').textContent = err.message; haptic.bad(); }
+  };
+}
+function enterApp() {
+  S.filter = 'Все'; S.q = '';
+  renderAll(); syncNav(); hideAuth();
+}
+async function doLogout() {
+  haptic.soft();
+  try { await api('logout'); } catch (e) {}
+  S.token = ''; S.data = null; S.factory = ''; S.journal = null; try { localStorage.removeItem('sm_token'); } catch (e) {}
+  closeSheet(); startLogin();
+}
+
+/* ---------- Профиль, фабрика, PIN ---------- */
+function openProfile() {
+  haptic.soft();
+  const u = S.user, multi = S.data.factories.length > 1;
+  pushView(`<div class="view-head"><span></span>Профиль<button class="done" data-close>Закрыть</button></div>
+    <div class="view-body">
+      <div class="hero"><div class="avatar big" aria-hidden="true">${esc(initials(u.name))}</div><div class="id" style="font-size:22px;margin-top:12px">${esc(u.name)}</div><div style="margin-top:8px">${rolePill(u.role)}</div></div>
+      <div class="group">
+        <${multi ? 'button' : 'div'} class="row" ${multi ? 'data-switch' : ''}><div class="grow">Рабочая фабрика</div><div class="value">${esc(scopeLabel())}</div>${multi ? ICON.chev : ''}</${multi ? 'button' : 'div'}>
+        <button class="row blue" data-changepin><div class="grow">Сменить PIN</div>${ICON.chev}</button>
+        ${u.role === 'Владелец' ? `<button class="row blue" data-accounts><div class="grow">Аккаунты сотрудников</div>${ICON.chev}</button>` : ''}
+      </div>
+      <div class="group"><button class="row red center" data-logout>Выйти</button></div>
+    </div>`);
+}
+function openSwitch() {
+  haptic.soft();
+  const fs = S.data.factories, opts = fs.map(f => [f, f]).concat(fs.length > 1 ? [['*', 'Все мои фабрики']] : []);
+  pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>Рабочая фабрика</div>
+    <div class="view-body"><div class="group-title">Что показывать</div>
+      <div class="group">${opts.map(([v, l]) => `<button class="row ${S.factory === v ? 'on' : ''}" data-setf="${esc(v)}"><div class="grow">${esc(l)}</div>${ICON.check}</button>`).join('')}</div>
+      <div class="note">Данные и статистика показываются по выбранной фабрике. Доступ к остальным фабрикам не меняется.</div></div>`);
+  if (views.length === 1) { /* открыт из строки "Рабочая фабрика" на чипе, кнопка Назад закрывает */ }
+}
+async function setFactoryTo(f) {
+  try {
+    const r = await api('setFactory', { factory: f }); S.factory = r.factory; S.filter = 'Все'; S.q = ''; const q = $('#q'); if (q) q.value = '';
+    haptic.ok(); renderAll(); closeSheet(); toast(`Рабочая фабрика: ${scopeLabel()}`, true);
+  } catch (e) { haptic.bad(); toast(e.message, false); }
+}
+function actChangePin() {
+  const pinAttrs = 'type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" placeholder="••••"';
+  const v = formView('Сменить PIN', `<div class="field">
+      ${input('oldPin', 'Текущий PIN', '', pinAttrs + ' aria-label="Текущий PIN"')}
+      ${input('newPin', 'Новый PIN', '', pinAttrs + ' aria-label="Новый PIN"')}
+      ${input('rep', 'Повторите', '', pinAttrs + ' aria-label="Повторите новый PIN"')}
+    </div><div class="note">PIN состоит из 4 цифр.</div>`, 'Сохранить PIN');
+  $('[data-submit]', v).onclick = () => submit(v, () => {
+    const f = formData(v);
+    if (!/^\d{4}$/.test(f.newPin)) throw new Error('Новый PIN состоит из 4 цифр');
+    if (f.newPin !== f.rep) throw new Error('Новый PIN и повтор не совпадают');
+    return api('changePin', { oldPin: f.oldPin, newPin: f.newPin });
+  }, 'PIN изменён');
+}
+
+/* ---------- Аккаунты (владелец) ---------- */
+let ACCS = [];
+async function openAccounts() {
+  haptic.soft();
+  const v = pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>Аккаунты<button class="done" data-accnew>Добавить</button></div><div class="view-body"><div class="skel" style="height:56px;margin-bottom:8px"></div><div class="skel" style="height:56px"></div></div>`);
+  try {
+    ACCS = (await api('accounts')).accounts;
+    v.querySelector('.view-body').innerHTML = `<div class="group">${ACCS.map(a => `
+      <button class="row" data-acc="${esc(a.id)}"><div class="grow"><div style="font-weight:600">${esc(a.name)}${a.self ? ' (вы)' : ''}</div>
+        <div class="sub">${esc(a.role === 'Владелец' ? 'Все фабрики' : (a.factories.join(', ') || 'Фабрики не выбраны'))}${a.hasPin ? '' : ' · PIN не задан'}${a.locked ? ' · заблокирован' : ''}</div></div>
+      ${a.active ? rolePill(a.role) : '<span class="pill" style="color:var(--red-t);background:color-mix(in srgb, var(--red) 8%, transparent)">Отключён</span>'}${ICON.chev}</button>`).join('')}</div>
+      <div class="note">Новые сотрудники сначала добавляются здесь по Telegram ID, затем сами задают PIN при первом входе.</div>`;
+    stagger(v);
+  } catch (e) { v.querySelector('.view-body').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function accForm(id) {
+  const acc = id ? ACCS.find(a => a.id === id) : null;
+  let role = acc ? acc.role : 'Оператор', active = acc ? acc.active : true; const facs = new Set(acc ? acc.factories : []);
+  const ROLES = [['Владелец', 'Все фабрики, все действия, аккаунты'], ['Менеджер', 'Свои фабрики, все действия кроме аккаунтов'], ['Оператор', 'Свои фабрики, только вносит данные']];
+  const roleRows = () => ROLES.map(([r, d]) => `<button class="row ${r === role ? 'on' : ''}" data-role="${r}"><div class="grow"><div>${r}</div><div class="sub">${d}</div></div>${ICON.check}</button>`).join('');
+  const facRows = () => S.data.destinations.map(f => `<button class="row ${facs.has(f) ? 'on' : ''}" data-fac="${esc(f)}" role="checkbox" aria-checked="${facs.has(f)}"><div class="grow">${esc(f)}</div>${ICON.check}</button>`).join('');
+  const v = formView(acc ? 'Аккаунт' : 'Новый аккаунт', `
+    <div class="field">
+      ${acc ? `<label><span>Telegram ID</span><input value="${esc(acc.id)}" disabled aria-label="Telegram ID"></label>` : input('id', 'Telegram ID', '', 'inputmode="numeric" placeholder="123456789" autocomplete="off"')}
+      ${input('name', 'Имя', acc ? acc.name : '', 'placeholder="Имя Фамилия" autocomplete="off"')}
+    </div>
+    <div class="group-title">Роль</div><div class="group" id="roles">${roleRows()}</div>
+    <div id="facBlock"><div class="group-title">Фабрики</div><div class="group" id="facs">${facRows()}</div></div>
+    ${acc ? `<div class="group-title">Доступ</div><div class="group"><button class="row ${active ? 'on' : ''}" id="actRow" ${acc.self ? 'disabled' : ''}><div class="grow">Аккаунт активен</div>${ICON.check}</button></div>` : ''}
+    ${acc && !acc.self ? '<div class="group"><button class="row red center" data-resetpin>Сбросить PIN</button></div><div class="note" style="margin-top:-12px">После сброса сотрудник задаст новый PIN при следующем входе.</div>' : ''}`,
+    acc ? 'Сохранить' : 'Добавить');
+  const sync = () => { $('#facBlock', v).classList.toggle('hidden', role === 'Владелец'); };
+  sync();
+  v.addEventListener('click', e => {
+    const r = e.target.closest('[data-role]'); if (r) { role = r.dataset.role; haptic.tap(); v.querySelectorAll('[data-role]').forEach(b => b.classList.toggle('on', b === r)); sync(); return; }
+    const f = e.target.closest('[data-fac]'); if (f) { const n = f.dataset.fac; facs.has(n) ? facs.delete(n) : facs.add(n); f.classList.toggle('on', facs.has(n)); f.setAttribute('aria-checked', facs.has(n)); haptic.tap(); return; }
+    const a = e.target.closest('#actRow'); if (a && !a.disabled) { active = !active; a.classList.toggle('on', active); haptic.tap(); return; }
+    if (e.target.closest('[data-resetpin]')) confirmReset(acc);
+  });
+  $('[data-submit]', v).onclick = () => { const f = formData(v); submit(v, () => api('accSave', { isNew: !acc, id: acc ? acc.id : f.id, name: f.name, role, factories: [...facs], active }), acc ? 'Аккаунт сохранён' : 'Аккаунт добавлен'); };
+}
+function confirmReset(acc) {
+  haptic.warn();
+  const v = formView('Сбросить PIN', `<div class="hero"><div class="id">${esc(acc.name)}</div><div class="name">${esc(acc.role)}</div></div>
+    <div class="msg">Старый PIN перестанет работать, активный вход сотрудника закроется. При следующем входе он задаст новый PIN.</div>`, 'Сбросить PIN', { danger: true });
+  $('[data-submit]', v).onclick = () => submit(v, () => api('accResetPin', { id: acc.id }), 'PIN сброшен');
+}
+
+/* ---------- Демо-режим ---------- */
+function demoApi(action, p) {
+  const delay = ms => new Promise(r => setTimeout(r, ms));
+  const dd = iso => { const m = /(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? `${m[3]}.${m[2]}.${m[1]}` : ''; };
+  const D = window.__demo = window.__demo || {
+    factories: ['Фабрика 1', 'Фабрика 2', 'Фабрика 3'], seq: 9, rowSeq: 10, session: null,
+    statuses: ['На складе', 'В работе', 'В ремонте', 'Продана', 'Списана'],
+    types: ['Промышленная прямострочная', 'Оверлок', 'Плоскошовная', 'Бытовая'],
+    accounts: [
+      { id: '1001', name: 'Айбек Сатыбалдиев', role: 'Владелец', factories: [], active: true, pin: QS.get('nopin') ? '' : '1234', fails: 0, lockedUntil: 0 },
+      { id: '1002', name: 'Нурия Ахметова', role: 'Менеджер', factories: ['Фабрика 1', 'Фабрика 2'], active: true, pin: '1234', fails: 0, lockedUntil: 0 },
+      { id: '1003', name: 'Тимур Оспанов', role: 'Оператор', factories: ['Фабрика 3'], active: true, pin: '1234', fails: 0, lockedUntil: 0 }
+    ],
+    machines: [
+      { id: 'SM-0001', brand: 'Juki', model: 'DDL-8700', factory: 'Фабрика 1', status: 'На складе', type: 'Промышленная прямострочная', serial: 'A12001', bought: '2026-11-01', buy: 25000, repair: 0 },
+      { id: 'SM-0002', brand: 'Juki', model: 'DDL-8700', factory: 'Фабрика 1', status: 'В работе', type: 'Промышленная прямострочная', serial: 'A12002', bought: '2026-11-01', buy: 25000, repair: 0 },
+      { id: 'SM-0003', brand: 'Brother', model: 'S-7200C', factory: 'Фабрика 2', status: 'В ремонте', type: 'Промышленная прямострочная', serial: 'A12003', bought: '2026-10-12', buy: 27000, repair: 1500 },
+      { id: 'SM-0004', brand: 'Typical', model: 'GC6850', factory: 'Фабрика 2', status: 'В работе', type: 'Промышленная прямострочная', serial: 'A12004', bought: '2026-10-20', buy: 21000, repair: 800 },
+      { id: 'SM-0005', brand: 'Juki', model: 'MO-6814S', factory: 'Фабрика 3', status: 'На складе', type: 'Оверлок', serial: 'A12005', bought: '2026-09-30', buy: 38000, repair: 0 },
+      { id: 'SM-0006', brand: 'Pegasus', model: 'W562', factory: 'Фабрика 3', status: 'Продана', type: 'Плоскошовная', serial: 'A12006', bought: '2026-08-14', buy: 30000, repair: 2200, sale: 36000, soldDate: '2026-11-10', buyer: 'ИП Азиз' },
+      { id: 'SM-0007', brand: 'Siruba', model: 'F007', factory: 'Фабрика 1', status: 'В работе', type: 'Плоскошовная', serial: 'A12007', bought: '2026-10-02', buy: 33000, repair: 0 },
+      { id: 'SM-0008', brand: 'Brother', model: 'S-7200C', factory: 'Фабрика 3', status: 'В работе', type: 'Промышленная прямострочная', serial: 'A12008', bought: '2026-10-02', buy: 27000, repair: 0 }
+    ],
+    hist: { 'SM-0003': [{ kind: 'repair', row: 2, t: 2, date: '20.11.2026', text: 'Не идёт игла', sub: 'Открыт, 1500' }, { kind: 'move', row: 3, t: 1, date: '12.11.2026', text: 'Фабрика 1 → Фабрика 2', sub: 'Айбек' }] },
+    archive: [], events: []
+  };
+  // кто «вошёл» в демо: ?as=1001 (владелец), 1002 (менеджер), 1003 (оператор)
+  const me = D.accounts.find(a => a.id === (QS.get('as') || '1001')) || D.accounts[0];
+  const allowed = me.role === 'Владелец' ? D.factories : me.factories;
+  const DP = { 'Менеджер': ['add', 'move', 'repair', 'done', 'sell', 'status', 'update', 'delete', 'delHist', 'restore', 'money'], 'Оператор': ['add', 'move', 'repair', 'done'] };
+  const canD = perm => me.role === 'Владелец' || (DP[me.role] || []).includes(perm);
+  const needP = perm => { if (!canD(perm)) throw new Error('У вашей роли нет права на это действие'); };
+  const inScope = m => allowed.includes(m.factory);
+  const err = (msg, code) => { const e = new Error(msg); e.code = code || ''; return e; };
+  const cost = m => (m.buy || 0) + (m.repair || 0);
+  const row = m => { const r = [m.id, m.brand, m.model, m.factory, m.status, m.type, m.serial, dd(m.bought), m.buy ? fmt(m.buy) : '', m.repair ? fmt(m.repair) : '0', fmt(cost(m)), m.sale ? fmt(m.sale) : '', m.sale ? fmt(m.sale - cost(m)) : '', m.note || '']; if (!canD('money')) [8, 9, 10, 11, 12].forEach(i => { r[i] = ''; }); return r; };
+  const find = id => D.machines.find(x => x.id === id);
+  const need = (id, perm) => { const m = find(id); if (!m || !inScope(m)) throw new Error('Машинка не найдена'); if (perm) needP(perm); return m; };
+  const log = (kind, id, text, sub) => D.events.unshift({ kind, id, text, sub, date: dd(todayIso()), t: Date.now() });
+  const addHist = (id, h) => { (D.hist[id] = D.hist[id] || []).unshift(Object.assign({ row: ++D.rowSeq, t: Date.now(), date: dd(todayIso()) }, h)); };
+  const loginData = () => { D.session = { token: 't' + Date.now(), factory: allowed.length === 1 ? allowed[0] : '' }; return { token: D.session.token, name: me.name, role: me.role, factories: allowed, factory: D.session.factory }; };
+  if (QS.get('autologin') && !D.session) D.session = { token: 'demo', factory: allowed.length === 1 ? allowed[0] : '*' };
+  return delay(QS.get('autologin') ? 350 : 220).then(() => {
+    // до входа
+    if (action === 'whoami') { const m = me.lockedUntil > Date.now() ? Math.ceil((me.lockedUntil - Date.now()) / 60000) : 0; return { registered: true, name: me.name, hasPin: !!me.pin, lockedMin: m }; }
+    if (action === 'setpin') { if (!/^\d{4}$/.test(p.pin)) throw new Error('PIN состоит из 4 цифр'); if (me.pin) throw new Error('PIN уже задан. Если забыли его, попросите владельца сбросить.'); me.pin = p.pin; return loginData(); }
+    if (action === 'login') {
+      if (!me.pin) throw err('Сначала задайте PIN', 'nopin');
+      if (me.lockedUntil > Date.now()) throw new Error('Вход заблокирован. Попробуйте через ' + Math.ceil((me.lockedUntil - Date.now()) / 60000) + ' мин.');
+      if (p.pin !== me.pin) { me.fails++; if (me.fails >= 5) { me.fails = 0; me.lockedUntil = Date.now() + 15 * 60000; throw new Error('Слишком много попыток. Вход заблокирован на 15 минут.'); } throw new Error('Неверный PIN. Осталось попыток: ' + (5 - me.fails)); }
+      me.fails = 0; return loginData();
+    }
+    if (!D.session || p.token !== D.session.token) throw err('Сессия закончилась, войдите заново', 'auth');
+    switch (action) {
+      case 'bootstrap': return { user: { id: me.id, name: me.name, role: me.role }, factories: allowed, destinations: D.factories, factory: D.session.factory, statuses: D.statuses, types: D.types, machines: D.machines.filter(inScope).map(row) };
+      case 'setFactory': if (p.factory !== '*' && !allowed.includes(p.factory)) throw new Error('Эта фабрика вам недоступна'); if (p.factory === '*' && allowed.length < 2) throw new Error('Выберите фабрику'); D.session.factory = p.factory; return { factory: p.factory };
+      case 'logout': D.session = null; return {};
+      case 'changePin': if (!/^\d{4}$/.test(p.newPin)) throw new Error('PIN состоит из 4 цифр'); if (p.oldPin !== me.pin) throw new Error('Текущий PIN неверный'); me.pin = p.newPin; return {};
+      case 'accounts': needOwner(); return { accounts: D.accounts.map(a => ({ id: a.id, name: a.name, role: a.role, factories: a.role === 'Владелец' ? [] : a.factories, active: a.active, hasPin: !!a.pin, locked: a.lockedUntil > Date.now(), self: a.id === me.id })) };
+      case 'accSave': {
+        needOwner();
+        if (!/^\d{3,15}$/.test(p.id || '')) throw new Error('Telegram ID состоит из цифр');
+        if (!String(p.name || '').trim()) throw new Error('Укажите имя');
+        if (p.role !== 'Владелец' && !(p.factories || []).length) throw new Error('Выберите хотя бы одну фабрику');
+        const cur = D.accounts.find(a => a.id === p.id);
+        if (p.isNew && cur) throw new Error('Такой аккаунт уже есть');
+        const owners = D.accounts.filter(a => a.role === 'Владелец' && a.active && a.id !== p.id);
+        if ((p.role !== 'Владелец' || p.active === false) && !owners.length) throw new Error('Должен остаться хотя бы один активный владелец');
+        const data = { id: p.id, name: p.name.trim(), role: p.role, factories: p.role === 'Владелец' ? [] : p.factories, active: p.active !== false };
+        if (cur) Object.assign(cur, data); else D.accounts.push(Object.assign(data, { pin: '', fails: 0, lockedUntil: 0 }));
+        return {};
+      }
+      case 'accResetPin': { needOwner(); const a = D.accounts.find(x => x.id === p.id); if (!a) throw new Error('Аккаунт не найден'); a.pin = ''; return {}; }
+      case 'detail': { const m = need(p.id); const r = row(m); return { id: m.id, brand: m.brand, model: m.model, type: m.type, serial: m.serial, bought: dd(m.bought), buy: r[8], factory: m.factory, repairCost: r[9], cost: r[10], sale: r[11], profit: r[12], status: m.status, soldDate: dd(m.soldDate), buyer: m.buyer || '', note: m.note || '', openRepair: !!(D.hist[m.id] || []).find(h => h.kind === 'repair' && /Открыт/.test(h.sub)), history: (D.hist[m.id] || []).map(h => canD('money') ? h : Object.assign({}, h, { sub: String(h.sub).replace(/, \d+$/, '') })) }; }
+      case 'activity': return { events: D.events.filter(e => e.kind === 'archive' ? canD('restore') : (find(e.id) ? inScope(find(e.id)) : false)).slice(0, 40).map(e => canD('money') ? e : Object.assign({}, e, { sub: String(e.sub || '').replace(/, \d+$/, '') })) };
+      case 'archive': needP('restore'); return { items: D.archive.filter(a => !a.restored && allowed.includes(a.m.factory)).map(a => ({ row: a.row, date: dd(todayIso()), id: a.m.id, text: a.m.brand + ' ' + a.m.model, who: 'Демо' })) };
+      case 'add': {
+        needP('add'); if (!allowed.includes(p.factory)) throw new Error('Выберите свою фабрику');
+        if (!p.brand && !p.model) throw new Error('Укажите марку или модель');
+        const id = 'SM-' + String(++D.seq).padStart(4, '0');
+        D.machines.push({ id, brand: p.brand, model: p.model, factory: p.factory, status: 'На складе', type: p.type, serial: p.serial, bought: p.bought, buy: canD('money') ? num(p.price) : 0, repair: 0, note: p.note });
+        log('move', id, 'Добавлена: ' + p.factory, 'Демо'); return { id };
+      }
+      case 'update': { const m = need(p.id, 'update'); Object.assign(m, { brand: p.brand, model: p.model, type: p.type, serial: p.serial, bought: p.bought, buy: num(p.price), note: p.note }); return {}; }
+      case 'move': { const m = need(p.id, 'move'); const from = m.factory; m.factory = p.to; addHist(m.id, { kind: 'move', text: from + ' → ' + p.to, sub: p.recv || 'Демо' }); log('move', m.id, from + ' → ' + p.to, p.recv); return { factory: p.to }; }
+      case 'repair': { const m = need(p.id, 'repair'); if (!String(p.desc).trim()) throw new Error('Опишите поломку'); m.status = 'В ремонте'; m.repair += num(p.cost); addHist(m.id, { kind: 'repair', text: p.desc, sub: 'Открыт, ' + p.cost }); log('repair', m.id, p.desc, 'Открыт'); return {}; }
+      case 'done': { const m = need(p.id, 'done'); m.status = p.status; (D.hist[m.id] || []).forEach(h => { if (h.kind === 'repair') h.sub = h.sub.replace('Открыт', 'Закрыт'); }); return {}; }
+      case 'sell': { const m = need(p.id, 'sell'); if (!(num(p.price) >= 0) || p.price === '') throw new Error('Цена продажи должна быть числом'); Object.assign(m, { sale: num(p.price), status: 'Продана', soldDate: p.date, buyer: p.buyer }); return {}; }
+      case 'status': need(p.id, 'status').status = p.status; return {};
+      case 'delete': { const m = need(p.id, 'delete'); D.archive.push({ row: ++D.rowSeq, m }); D.machines.splice(D.machines.indexOf(m), 1); log('archive', m.id, 'Удалено: Машинка', m.brand + ' ' + m.model); return {}; }
+      case 'delHist': { need(p.id, 'delHist'); const a = D.hist[p.id] || []; const i = a.findIndex(h => String(h.row) === String(p.row)); if (i >= 0) a.splice(i, 1); return {}; }
+      case 'restore': { needP('restore'); const a = D.archive.find(x => String(x.row) === String(p.row)); if (!allowed.includes(a.m.factory)) throw new Error('Эта машинка принадлежала другой фабрике'); a.restored = true; D.machines.push(a.m); return { id: a.m.id }; }
+    }
+    throw new Error('Неизвестное действие');
+    function needOwner() { if (me.role !== 'Владелец') throw new Error('Только владелец управляет аккаунтами'); }
+  });
+}
+
+/* ---------- Старт ---------- */
+async function boot() {
+  skeleton();
+  authEl.innerHTML = `<div class="auth-logo">${LOGO}</div>`;
+  authShown = true; setInert(true);
+  // демо: ?autologin=1 пропускает вход (нужно для автотестов)
+  if (DEMO && QS.get('autologin')) { S.token = 'demo'; try { await fetchData(); enterApp(); } catch (e) { startLogin(); } return; }
+  let w; try { w = await api('whoami'); } catch (e) { return authDenied(e.message); }
+  if (!w.registered) return authDenied('Нет доступа', w.id);
+  S.user = { name: w.name };
+  let saved = ''; try { saved = localStorage.getItem('sm_token') || ''; } catch (e) {}
+  if (saved) {
+    S.token = saved;
+    try { await fetchData(); return S.factory ? enterApp() : authFactory(); }
+    catch (e) { S.token = ''; try { localStorage.removeItem('sm_token'); } catch (x) {} }
+  }
+  authPin(w.hasPin ? 'login' : 'create', w);
+}
+boot();
+</script>
+</body>
+</html>
