@@ -54,9 +54,11 @@ button { border: 0; background: none; padding: 0; cursor: pointer; }
 .nav-btn.left { right: auto; left: 6px; }
 .nav-btn:active { opacity: .4; transform: scale(.82); transition-duration: .1s; }
 .nav-btn.left:active svg { transform: rotate(90deg); }
-.nav-btn svg { transition: transform .5s var(--spring); }
-#refresh:active svg { transform: rotate(90deg); }
-.nav-btn.spin svg { animation: spin .9s linear infinite; }
+.nav-btn.left svg { transition: transform .5s var(--spring); }
+/* иконка обновления: плавное вращение целыми оборотами, останавливается на нуле */
+#refresh svg { transform-origin: 50% 50%; will-change: transform; }
+#refresh.spinning svg { animation: refreshSpin 1s cubic-bezier(.45,.05,.55,.95) infinite; }
+@keyframes refreshSpin { to { transform: rotate(360deg); } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Экраны ---------- */
@@ -457,14 +459,22 @@ async function fetchData() {
   if (S.data.factory) S.factory = S.data.factory;
   S.journal = null;
 }
+/** Вращение иконки обновления: стартует сразу, останавливается после полного оборота, без рывка. */
+function spinStart(btn) { btn.classList.add('spinning'); }
+function spinStop(btn) {
+  const svg = btn.querySelector('svg');
+  if (!btn.classList.contains('spinning')) return;
+  const done = () => { btn.classList.remove('spinning'); svg.removeEventListener('animationiteration', done); };
+  svg.addEventListener('animationiteration', done);
+}
 async function load() {
-  const btn = $('#refresh'); btn.classList.add('spin');
+  const btn = $('#refresh'); spinStart(btn);
   try {
     await fetchData();
     if (S.factory) { renderAll(); if (S.tab === 'journal') loadJournal(); }
   } catch (e) {
     if (e.code !== 'auth') showFatal(e.message);
-  } finally { setTimeout(() => btn.classList.remove('spin'), 400); }
+  } finally { spinStop(btn); }
 }
 function showFatal(msg) {
   $('#screen-overview').innerHTML = `<div class="large-title">Обзор</div><div class="group"><div class="row"><div class="grow"><div>Не удалось загрузить данные</div><div class="sub" style="white-space:normal">${esc(msg)}</div></div></div></div><button class="btn wide" onclick="load()">Повторить</button>`;
