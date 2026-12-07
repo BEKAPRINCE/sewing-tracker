@@ -405,6 +405,24 @@ body.lp-mode #print { display: block; padding: 0 12px 24px; }
 .qrbig.small b { font-size: 20px; }
 .qrone { text-align: center; color: #000; background: #fff; padding: 12px; margin: 0 auto; max-width: 420px; border-radius: 16px; }
 .qrone img { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }
+/* Термоэтикетки 35×50 мм (Xprinter): размеры задаёт скрипт в точках принтера (8 точек на мм) */
+.tsheet { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-bottom: 12px; }
+.tlabel { position: relative; flex: none; overflow: hidden; box-sizing: border-box; background: #fff; color: #000; box-shadow: 0 0 0 1px #c7c7cc; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.tlabel svg { position: absolute; display: block; }
+.tl { position: absolute; white-space: nowrap; overflow: hidden; text-align: center; color: #000; letter-spacing: 0; font-family: Arial, "Helvetica Neue", Helvetica, "Liberation Sans", Roboto, sans-serif; }
+body.lp-mode #print.tprint { display: none; }
+.lcopies { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 0 0 20px; }
+.lcopies button { height: 44px; border-radius: 12px; font-size: 17px; font-weight: 600; background: var(--card); color: var(--label); }
+.lcopies button.on { background: var(--blue-fill); color: #fff; }
+.lp-tool .group { margin-bottom: 14px; }
+.lp-prev { padding: 0 12px 16px; }
+@media print {
+  html, body { margin: 0 !important; padding: 0 !important; }
+  #print .tsheet { display: block; margin: 0; }
+  #print .tlabel { box-shadow: none; margin: 0; break-inside: avoid; break-after: page; page-break-after: always; }
+  #print .tlabel:last-child { break-after: auto; page-break-after: auto; }
+  #print, #print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
 @media print {
   .qrone { max-width: none; width: 120mm; margin: 30mm auto 0; padding: 0; border-radius: 0; }
   .qrone img { width: 120mm; max-width: none; }
@@ -834,7 +852,7 @@ function renderQr() {
   $('#qtop').innerHTML = (canScan()
     ? `<button class="btn wide qr-scan" data-scanopen>${ICON.scan}Сканировать QR</button>`
     : `<div class="qr-off" data-scan-off role="note"><b>Сканер недоступен</b>Сканер QR работает в Telegram на телефоне, версия 6.4 и новее. Обновите Telegram и откройте приложение из чата с ботом. Пока можно найти машинку по номеру ниже.</div>`) +
-    `<div class="group"><button class="row blue" data-qrlabels><div class="grow">Этикетки</div><div class="value">${n} шт., лист А4</div>${ICON.chev}</button></div>`;
+    `<div class="group"><button class="row blue" data-qrlabels><div class="grow">Этикетки</div><div class="value">${n} шт., ${lblSettings().fmt === 'a4' ? 'лист А4' : tlDims(lblSettings())}</div>${ICON.chev}</button></div>`;
   renderQrFind();
 }
 /** Машинки текущей фабрики по запросу из поля QR: сначала точное совпадение номера или серийного, потом начало номера. */
@@ -1562,8 +1580,174 @@ function labelSheetHtml(ids, title) {
   for (let i = 0; i < ids.length; i += 21) pages.push(ids.slice(i, i + 21));
   return pages.map(p => `<div class="lpage">${p.map(id => `<div class="label">${QR.svg(qrText(id))}<div class="ltext"><b>${esc(id)}</b>${title ? `<span>${esc(title)}</span>` : ''}</div></div>`).join('')}</div>`).join('');
 }
+
+/* ---------- Термоэтикетки 35×50 мм (Xprinter) ----------
+   Принтер печатает 203 точки на дюйм = 8 точек на мм. Этикетка считается в точках принтера (280×400),
+   модуль QR-кода всегда целое число точек: код печатается чётко, без размытия. */
+const TL_DPMM = 8, TL_W = 35 * TL_DPMM, TL_H = 50 * TL_DPMM, TL_QR = 29 * TL_DPMM, LINK_MAX = 3000;
+const TL_FONT = 'Arial, "Helvetica Neue", Helvetica, "Liberation Sans", Roboto, sans-serif';
+const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, String(v)); } catch (e) {} };
+const clampCopies = n => Math.min(5, Math.max(1, Math.round(+n) || 2));
+/** Настройки печати этикеток (запоминаются на этом устройстве): формат t (35×50) или a4, поворот, копии 1-5. */
+function lblSettings() {
+  return { fmt: lsGet('sm_lbl_fmt', 't') === 'a4' ? 'a4' : 't', rot: lsGet('sm_lbl_rot', '0') === '1', copies: clampCopies(lsGet('sm_lbl_copies', '2')) };
+}
+function saveLblSettings(st) { lsSet('sm_lbl_fmt', st.fmt); lsSet('sm_lbl_rot', st.rot ? '1' : '0'); lsSet('sm_lbl_copies', st.copies); }
+const tlDims = st => st.rot ? '50 × 35 мм' : '35 × 50 мм';
+/** Данные для этикетки: номер, название (марка и модель, иначе тип), серийный номер. */
+function labelItem(id) {
+  const m = S.data && S.data.machines.find(x => x[M.id] === id), s = v => (v == null ? '' : String(v)).trim();
+  if (!m) return { id, name: '', serial: '' };
+  return { id, name: `${s(m[M.brand])} ${s(m[M.model])}`.trim() || s(m[M.type]), serial: s(m[M.serial]) };
+}
+let tlCtx = null;
+const tlQrCache = new Map();
+function tlQr(text) {
+  let r = tlQrCache.get(text);
+  if (!r) { r = { q: QR.encode(text), svg: QR.svg(text) }; if (tlQrCache.size > 4000) tlQrCache.clear(); tlQrCache.set(text, r); }
+  return r;
+}
+/** Ширина текста в точках с запасом 6% (шрифт на принтере может чуть отличаться). */
+function tlMeasure(text, px, weight) {
+  if (!tlCtx) tlCtx = document.createElement('canvas').getContext('2d');
+  tlCtx.font = `${weight} ${px}px ${TL_FONT}`;
+  return tlCtx.measureText(text).width * 1.06;
+}
+/** Разбивка на строки не шире w: по пробелам, слишком длинное слово по буквам. */
+function tlWrap(text, px, weight, w) {
+  const lines = []; let cur = '';
+  const cut = word => {
+    while (word.length > 1 && tlMeasure(word, px, weight) > w) {
+      let k = word.length - 1; while (k > 1 && tlMeasure(word.slice(0, k), px, weight) > w) k--;
+      lines.push(word.slice(0, k)); word = word.slice(k);
+    }
+    return word;
+  };
+  text.split(/\s+/).filter(Boolean).forEach(word => {
+    const t = cur ? cur + ' ' + word : word;
+    if (tlMeasure(t, px, weight) <= w) { cur = t; return; }
+    if (cur) lines.push(cur);
+    cur = cut(word);
+  });
+  if (cur) lines.push(cur);
+  return lines;
+}
+/** Самый крупный шрифт, при котором текст влезает в одну строку; иначе до o.lines строк; в крайнем случае многоточие. */
+function tlFit(text, o) {
+  for (let px = o.max; px >= o.min; px--) if (tlMeasure(text, px, o.weight) <= o.w) return { px, lines: [text], weight: o.weight };
+  const min2 = o.min2 || o.min;
+  if (o.lines > 1) for (let px = o.max2 || o.min; px >= min2; px--) { const l = tlWrap(text, px, o.weight, o.w); if (l.length <= o.lines) return { px, lines: l, weight: o.weight }; }
+  const px = o.lines > 1 ? min2 : o.min, l = tlWrap(text, px, o.weight, o.w).slice(0, o.lines);
+  let last = l[l.length - 1] || '';
+  while (last.length > 1 && tlMeasure(last + '…', px, o.weight) > o.w) last = last.slice(0, -1);
+  l[l.length - 1] = last + '…';
+  return { px, lines: l, weight: o.weight };
+}
+/**
+ * Раскладка одной этикетки в точках принтера. Книжная 35×50: QR-код сверху (с белым полем 4 модуля, всего до 29 мм),
+ * под ним название (до 2 строк), инв. номер (жирный, самый крупный), серийный номер. Повёрнутая 50×35: QR слева, текст справа.
+ */
+function tlLayout(it, rot) {
+  const W = rot ? TL_H : TL_W, H = rot ? TL_W : TL_H;
+  const { q, svg } = tlQr(qrText(it.id)), m = Math.max(1, Math.floor(TL_QR / (q.size + 8))), side = m * (q.size + 8);
+  let qx, qy, tx, ty, tw, th;
+  if (!rot) { qx = Math.floor((W - side) / 2); qy = 4; tx = 12; tw = W - 24; ty = qy + side - 2 * m; th = H - 6 - ty; }
+  else { qx = 4; qy = Math.floor((H - side) / 2); tx = qx + side - 2 * m; tw = W - 8 - tx; ty = 8; th = H - 16; }
+  const s = v => (v == null ? '' : String(v)).trim(), name = s(it.name), serial = s(it.serial);
+  const blocks = [];
+  if (name) blocks.push(tlFit(name, { max: 26, min: 20, max2: 24, min2: rot ? 14 : 16, weight: 400, w: tw, lines: 2 }));
+  const inv = tlFit(s(it.id), { max: rot ? 48 : 52, min: 20, weight: 700, w: tw, lines: 1 }); blocks.push(inv);
+  if (serial) blocks.push(tlFit('Сер. № ' + serial, { max: 24, min: 15, max2: 22, weight: 400, w: tw, lines: 2 }));
+  const gap = 4, lh = b => Math.ceil(b.px * 1.15);
+  const total = () => blocks.reduce((a, b) => a + lh(b) * b.lines.length, 0) + gap * (blocks.length - 1);
+  for (let guard = 0; total() > th && guard < 80; guard++) {
+    const big = blocks.find(b => b === inv && b.px > 28) || blocks.find(b => b !== inv && b.px > 15) || (inv.px > 20 ? inv : null);
+    if (!big) break; big.px -= 1;
+  }
+  let y = ty + Math.max(0, Math.floor((th - total()) / 2));
+  const lines = [];
+  blocks.forEach(b => { b.lines.forEach(t => { lines.push({ text: t, x: tx, y, w: tw, h: lh(b), px: b.px, weight: b.weight }); y += lh(b); }); y += gap; });
+  return { W, H, qr: { x: qx, y: qy, side, m, size: q.size, q, svg }, lines };
+}
+/** Одна этикетка: k единиц CSS на точку принтера (печать: 1/8 мм, превью: px). */
+function tlHtml(it, rot, k, unit) {
+  const L = tlLayout(it, rot), u = d => +(d * k).toFixed(4) + unit;
+  const svg = L.qr.svg.replace('<svg ', `<svg style="left:${u(L.qr.x)};top:${u(L.qr.y)};width:${u(L.qr.side)};height:${u(L.qr.side)}" `);
+  return `<div class="tlabel" data-id="${esc(it.id)}" style="width:${u(L.W)};height:${u(L.H)}">${svg}${L.lines.map(l =>
+    `<div class="tl${l.weight >= 700 ? ' tl-id' : ''}" style="left:${u(l.x)};top:${u(l.y)};width:${u(l.w)};height:${u(l.h)};line-height:${u(l.h)};font-size:${u(l.px)};font-weight:${l.weight}">${esc(l.text)}</div>`).join('')}</div>`;
+}
+const expandCopies = (items, n) => items.flatMap(it => Array.from({ length: n }, () => it));
+/** Для печати: каждая этикетка на своей странице точно 35×50 мм (или 50×35), копии подряд. */
+const thermalSheetHtml = (items, st) => `<div class="tsheet">${expandCopies(items, st.copies).map(it => tlHtml(it, st.rot, 1 / TL_DPMM, 'mm')).join('')}</div>`;
+/** Превью на экране: крупнее настоящего размера, по одной этикетке каждой машинки. */
+const thermalPreviewHtml = (items, st) => `<div class="tsheet">${items.map(it => tlHtml(it, st.rot, st.rot ? 0.7 : 0.75, 'px')).join('')}</div>`;
+/** Размер страницы печати: последний @page побеждает. */
+function setPrintPage(size) {
+  let s = document.getElementById('pageSize');
+  if (!s) { s = document.createElement('style'); s.id = 'pageSize'; document.head.appendChild(s); }
+  s.textContent = `@media print { @page { size: ${size}; margin: 0; } }`;
+}
+const thermalPage = st => st.rot ? '50mm 35mm' : '35mm 50mm';
+/** Заполняет #print для печати выбранным форматом. */
+function fillPrint(items, title, st) {
+  let p = $('#print'); if (!p) { p = document.createElement('div'); p.id = 'print'; document.body.appendChild(p); }
+  if (st.fmt === 'a4') { p.className = ''; p.innerHTML = labelSheetHtml(items.map(i => i.id), title); setPrintPage('A4'); }
+  else { p.className = 'tprint'; p.innerHTML = thermalSheetHtml(items, st); setPrintPage(thermalPage(st)); }
+  return p;
+}
+const lblTotalText = (n, st) => st.fmt === 'a4' ? `листов А4: ${Math.ceil(n / 21)}` : `${tlDims(st)}, копий: ${st.copies}, всего этикеток: ${n * st.copies}`;
+/** Переключатели формата, поворота и копий (одинаковые в приложении и на странице по ссылке). */
+function lblControls(st, single) {
+  const t = st.fmt !== 'a4';
+  return (single ? '' : `<div class="group-title">Формат</div><div class="group">
+      <button class="row ${t ? 'on' : ''}" data-lfmt="t"><div class="grow">Термоэтикетки 35 × 50 мм<div class="sub">принтер этикеток Xprinter, одна этикетка на листе</div></div>${ICON.check}</button>
+      <button class="row ${t ? '' : 'on'}" data-lfmt="a4"><div class="grow">Лист А4, 21 этикетка<div class="sub">70 × 42,3 мм, обычный принтер</div></div>${ICON.check}</button></div>`) +
+    (t ? `<div class="group"><button class="row ${st.rot ? 'on' : ''}" data-lrot aria-pressed="${st.rot}"><div class="grow">Повернуть: 50 × 35 мм<div class="sub">если рулон вставлен другой стороной</div></div>${ICON.check}</button></div>
+      <div class="group-title">Копий каждой этикетки</div>
+      <div class="lcopies" role="group" aria-label="Копий каждой этикетки">${[1, 2, 3, 4, 5].map(n => `<button class="${n === st.copies ? 'on' : ''}" data-lcopies="${n}" aria-pressed="${n === st.copies}">${n}</button>`).join('')}</div>` : '');
+}
+/** Нажатие на переключатель: меняет st и запоминает; true, если что-то изменилось. */
+function lblControlClick(e, st) {
+  const f = e.target.closest('[data-lfmt]'), r = e.target.closest('[data-lrot]'), c = e.target.closest('[data-lcopies]');
+  if (f) st.fmt = f.dataset.lfmt === 'a4' ? 'a4' : 't';
+  else if (r) st.rot = !st.rot;
+  else if (c) st.copies = clampCopies(c.dataset.lcopies);
+  else return false;
+  saveLblSettings(st); return true;
+}
+
 const pageUrl = () => location.origin + location.pathname;
-const labelsUrl = (ids, title) => pageUrl() + '#labels=' + packIds(ids) + (title ? '&t=' + encodeURIComponent(title) : '');
+const encx = s => encodeURIComponent(s).replace(/\./g, '%2E');
+/** Названия и серийные номера в ссылке: &n=список разных названий&s=номер названия.серийный для каждой этикетки. */
+function linkData(items) {
+  const names = [], idx = new Map();
+  const toks = items.map(it => {
+    const n = String(it.name || '').slice(0, 60), s = String(it.serial || '').slice(0, 40);
+    let k = '';
+    if (n) { if (!idx.has(n)) { idx.set(n, names.length); names.push(n); } k = idx.get(n); }
+    return n || s ? k + '.' + encx(s) : '';
+  });
+  return toks.some(Boolean) ? '&n=' + names.map(encx).join(',') + '&s=' + toks.join(',') : '';
+}
+function parseLinkItems(ids, nRaw, sRaw) {
+  const dec = s => { try { return decodeURIComponent(s || ''); } catch (e) { return ''; } };
+  const names = nRaw ? nRaw.split(',').map(dec) : [], toks = sRaw ? sRaw.split(',') : [];
+  return ids.map((id, i) => {
+    const t = toks[i] || '', k = t.indexOf('.'), ni = k < 0 ? t : t.slice(0, k);
+    return { id, name: ni !== '' && names[+ni] ? names[+ni].slice(0, 60) : '', serial: k < 0 ? '' : dec(t.slice(k + 1)).slice(0, 40) };
+  });
+}
+const labelsUrl = (ids, title, extra) => pageUrl() + '#labels=' + packIds(ids) + (title ? '&t=' + encodeURIComponent(title) : '') + (extra || '');
+/** Ссылки на страницу печати; если ссылка длиннее LINK_MAX, этикетки делятся на части. */
+function labelsUrls(items, title, st) {
+  const tail = `&f=${st.fmt}&o=${st.rot ? 1 : 0}&c=${st.copies}`;
+  const build = part => labelsUrl(part.map(i => i.id), title, linkData(part) + tail);
+  const parts = []; let cur = [];
+  items.forEach(it => { const next = cur.concat([it]); if (cur.length && build(next).length > LINK_MAX) { parts.push(cur); cur = [it]; } else cur = next; });
+  if (cur.length) parts.push(cur);
+  return parts.map(p => ({ url: build(p), items: p }));
+}
 function labelsTitle(ids) {
   const fs = [...new Set(ids.map(id => { const m = S.data.machines.find(x => x[M.id] === id); return m ? m[M.factory] : ''; }))];
   return fs.length === 1 ? fs[0] : '';
@@ -1572,26 +1756,38 @@ function openLabels(ids) {
   ids = [...new Set(ids)].sort(natCmp);
   if (!ids.length) return toast('Нет машинок для этикеток', false);
   haptic.soft();
-  const title = labelsTitle(ids), url = labelsUrl(ids, title), inTg = !!(tg && tg.initData);
-  const v = pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>Этикетки</div>
-    <div class="view-body">
-      <div class="hero"><div class="id">${ids.length} шт.</div><div class="name">${title ? esc(title) + ' · ' : ''}листов А4: ${Math.ceil(ids.length / 21)}</div></div>
+  const title = labelsTitle(ids), items = ids.map(labelItem), inTg = !!(tg && tg.initData), st = lblSettings();
+  const v = pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>Этикетки</div><div class="view-body" data-lbody></div>`);
+  let parts = [];
+  const render = () => {
+    parts = labelsUrls(items, title, st);
+    const many = parts.length > 1, t = st.fmt !== 'a4';
+    $('[data-lbody]', v).innerHTML = `
+      <div class="hero"><div class="id">${ids.length} шт.</div><div class="name" data-ltotal>${title ? esc(title) + ' · ' : ''}${lblTotalText(ids.length, st)}</div></div>
+      ${lblControls(st)}
       <div class="actions" style="grid-template-columns:1fr">
-        <button class="btn" data-lbl="browser">Открыть в браузере для печати</button>
+        ${many ? '' : '<button class="btn" data-lbl="browser" data-part="0">Открыть в браузере для печати</button>'}
         ${HAS('labelsLink') ? '<button class="btn tint" data-lbl="send">Прислать ссылку в чат с ботом</button>' : ''}
         <button class="btn tint" data-lbl="print">Печать отсюда</button>
       </div>
+      ${many ? `<div class="group-title">Открыть в браузере: ссылка длинная, ${parts.length} части</div><div class="group">${parts.map((p, i) =>
+        `<button class="row blue" data-lbl="browser" data-part="${i}"><div class="grow">Часть ${i + 1} из ${parts.length}<div class="sub">${esc(p.items[0].id)} – ${esc(p.items[p.items.length - 1].id)}, ${p.items.length} шт.</div></div>${ICON.chev}</button>`).join('')}</div>` : ''}
       <div class="err" data-err role="alert"></div>
-      <div class="note" style="margin-top:-8px">${inTg ? 'В Telegram на телефоне печать обычно не открывается. Нажмите «Открыть в браузере»: в Safari — «Поделиться», затем «Напечатать»; в Chrome — меню ⋮, «Поделиться», «Печать». На компьютере — Ctrl+P (на Mac — Cmd+P). Ссылку в чате можно открыть позже на компьютере или переслать тому, у кого есть принтер.' : 'Нажмите «Печать отсюда» или Ctrl+P (на Mac — Cmd+P). Бумага А4, масштаб 100%, без полей.'}</div>
-      <div class="group-title">Как будет выглядеть</div>
-      <div data-lpreview>${labelSheetHtml(ids.slice(0, 4), title)}</div>
-      ${ids.length > 4 ? `<div class="note" style="margin-top:0;text-align:center">и ещё ${ids.length - 4}</div>` : ''}
-    </div>`);
+      <div class="note" style="margin-top:-8px">${inTg ? 'В Telegram на телефоне печать обычно не открывается. Нажмите «Открыть в браузере»: в Safari — «Поделиться», затем «Напечатать»; в Chrome — меню ⋮, «Поделиться», «Печать». На компьютере — Ctrl+P (на Mac — Cmd+P). Ссылку в чате можно открыть позже на компьютере или переслать тому, у кого есть принтер.' : 'Нажмите «Печать отсюда» или Ctrl+P (на Mac — Cmd+P).'}
+        ${t ? ` Принтер этикеток: размер бумаги ${tlDims(st)}, масштаб 100%, поля «нет».` : ' Бумага А4, масштаб 100%, без полей.'}
+        ${t && HAS('labelsLink') ? ' В ссылке, присланной в чат, на этикетках только QR-код и номер; название и серийный номер есть в «Открыть в браузере».' : ''}</div>
+      <div class="group-title">Как будет выглядеть${t && st.copies > 1 ? `: каждая × ${st.copies}` : ''}</div>
+      <div data-lpreview>${t ? thermalPreviewHtml(items.slice(0, 4), st) : labelSheetHtml(ids.slice(0, 4), title)}</div>
+      ${ids.length > 4 ? `<div class="note" style="margin-top:0;text-align:center">и ещё ${ids.length - 4}</div>` : ''}`;
+  };
+  render();
   v.addEventListener('click', async e => {
+    if (lblControlClick(e, st)) { haptic.tap(); render(); return; }
     const b = e.target.closest('[data-lbl]'); if (!b) return;
     const err = $('[data-err]', v); err.textContent = '';
-    if (b.dataset.lbl === 'print') { printLabels(ids, title); return; }
+    if (b.dataset.lbl === 'print') { printLabels(items, title, st); return; }
     if (b.dataset.lbl === 'browser') {
+      const url = (parts[+b.dataset.part || 0] || parts[0]).url;
       if (inTg) { try { tg.openLink(url, { try_instant_view: false }); } catch (x) { err.textContent = 'Не удалось открыть браузер'; } }
       else window.open(url, '_blank');
       return;
@@ -1605,9 +1801,10 @@ function openLabels(ids) {
     }
   });
 }
-function printLabels(ids, title) {
-  let p = $('#print'); if (!p) { p = document.createElement('div'); p.id = 'print'; document.body.appendChild(p); }
-  p.innerHTML = labelSheetHtml(ids, title);
+/** items: [{ id, name, serial }] или просто номера. */
+function printLabels(items, title, st) {
+  items = items.map(it => typeof it === 'string' ? labelItem(it) : it);
+  fillPrint(items, title, st || lblSettings());
   try { window.print(); } catch (e) { toast('Печать здесь недоступна, откройте в браузере', false); }
 }
 /* ---------- QR-код одной машинки ---------- */
@@ -1615,60 +1812,57 @@ function qrInfo(id) {
   const m = S.data && S.data.machines.find(x => x[M.id] === id);
   return m ? [`${m[M.brand]} ${m[M.model]}`.trim(), m[M.factory]].filter(Boolean).join(' · ') : '';
 }
-/** PNG: QR-код, под ним крупно инвентарный номер и мелко марка и фабрика. Одна картинка для чата, сохранения и печати. */
-function qrPng(id, sub) {
-  const q = QR.encode(qrText(id)), quiet = 4, scale = Math.max(8, Math.floor(960 / (q.size + quiet * 2))), side = (q.size + quiet * 2) * scale;
-  const c = document.createElement('canvas'), x = c.getContext('2d');
-  const font = (w, px) => `${w} ${px}px -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
-  const fit = (text, w, px, min) => { x.font = font(w, px); while (x.measureText(text).width > side - 64 && px > min) { px -= 4; x.font = font(w, px); } return px; };
-  let idPx = fit(id, 700, 120, 28), subText = String(sub || ''), subPx = 0;
-  if (subText) {
-    subPx = fit(subText, 400, 44, 18);
-    if (x.measureText(subText).width > side - 64) { while (subText.length > 4 && x.measureText(subText + '…').width > side - 64) subText = subText.slice(0, -1); subText = subText.trimEnd() + '…'; }
-  }
-  c.width = side; c.height = side + Math.round(idPx * 1.1) + (subPx ? Math.round(subPx * 1.6) : 0) + 40;
+/** PNG в пропорции этикетки 35×50: та же раскладка, scale пикселей на точку принтера (1 = 203 dpi, 280×400). */
+function qrPng(it, scale = 3) {
+  if (typeof it === 'string') it = labelItem(it);
+  const L = tlLayout(it, false), c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = L.W * scale; c.height = L.H * scale;
+  x.imageSmoothingEnabled = false;
   x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
-  for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) if (q.mod[r][k]) x.fillRect((k + quiet) * scale, (r + quiet) * scale, scale, scale);
-  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-  x.font = font(700, idPx); x.fillText(id, side / 2, side + Math.round(idPx * 0.8));
-  if (subPx) { x.fillStyle = '#3c3c43'; x.font = font(400, subPx); x.fillText(subText, side / 2, side + Math.round(idPx * 1.1) + Math.round(subPx * 1.1)); }
+  const m = L.qr.m * scale, ox = L.qr.x * scale + 4 * m, oy = L.qr.y * scale + 4 * m, q = L.qr.q;
+  for (let r = 0; r < q.size; r++) for (let k = 0; k < q.size; k++) if (q.mod[r][k]) x.fillRect(ox + k * m, oy + r * m, m, m);
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  L.lines.forEach(l => { x.font = `${l.weight} ${l.px * scale}px ${TL_FONT}`; x.fillText(l.text, (l.x + l.w / 2) * scale, (l.y + l.h / 2) * scale); });
   return c.toDataURL('image/png');
 }
 const qrFileName = id => 'QR ' + String(id).replace(/[^0-9A-Za-zА-Яа-яЁё._-]/g, '_') + '.png';
 function savePng(url, name) { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
-function printQr(id, sub) {
-  let p = $('#print'); if (!p) { p = document.createElement('div'); p.id = 'print'; document.body.appendChild(p); }
-  p.innerHTML = `<div class="qrone"><img src="${qrPng(id, sub)}" alt="QR-код ${esc(id)}"></div>`;
+/** «Печать» на экране QR-кода: термоэтикетка 35×50 (поворот и копии из настроек). */
+function printQr(id) {
+  const st = Object.assign(lblSettings(), { fmt: 't' });
+  fillPrint([labelItem(id)], '', st);
   setTimeout(() => { try { window.print(); } catch (e) { toast('Печать здесь недоступна, откройте в браузере', false); } }, 60);
 }
-const qrPageUrl = (id, sub) => pageUrl() + '#qr=' + encodeURIComponent(id) + (sub ? '&t=' + encodeURIComponent(sub) : '');
+const qrPageUrl = (it, sub, st) => pageUrl() + '#qr=' + encodeURIComponent(it.id) + (sub ? '&t=' + encodeURIComponent(sub) : '') +
+  (it.name ? '&n=' + encx(String(it.name).slice(0, 60)) : '') + (it.serial ? '&s=' + encx(String(it.serial).slice(0, 40)) : '') +
+  (st ? `&o=${st.rot ? 1 : 0}&c=${st.copies}` : '');
 function openQr(id) {
   haptic.soft();
-  const sub = qrInfo(id), inTg = !!(tg && tg.initData), send = inTg && HAS('qrSend');
+  const sub = qrInfo(id), it = labelItem(id), inTg = !!(tg && tg.initData), send = inTg && HAS('qrSend'), st = lblSettings();
   const v = pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>QR-код</div>
     <div class="view-body">
       <div class="qrbig" role="img" aria-label="QR-код машинки ${esc(id)}">${QR.svg(qrText(id))}<b>${esc(id)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
       <div class="actions" style="grid-template-columns:1fr">
         ${send ? '<button class="btn" data-qr="send">Прислать картинкой в чат</button>' : ''}
         ${inTg ? `<button class="btn ${send ? 'tint' : ''}" data-qr="browser">Открыть в браузере</button>` : '<button class="btn" data-qr="save">Сохранить картинку</button>'}
-        <button class="btn tint" data-qr="print">Печать</button>
-        <button class="btn tint" data-qr="sheet">Этикетка для листа А4 на 21 шт.</button>
+        <button class="btn tint" data-qr="print">Печать этикетки ${tlDims(st)}</button>
+        <button class="btn tint" data-qr="sheet">Копии, поворот, лист А4</button>
       </div>
       <div class="err" data-err role="alert"></div>
       <div class="note" style="margin-top:-8px">${inTg
         ? (send ? 'На телефоне проще всего так: нажмите «Прислать картинкой в чат», откройте картинку в чате с ботом и сохраните её в галерею. Из галереи её можно напечатать или переслать. ' : '') +
           '«Открыть в браузере» открывает этот код в Safari или Chrome: там есть кнопки «Печать» и «Сохранить картинку», а картинку можно сохранить и долгим нажатием. На компьютере «Печать» работает прямо здесь.'
-        : '«Печать» печатает один крупный код на листе А4. «Сохранить картинку» скачивает файл PNG.'} Код читают сканер в приложении и камера телефона.</div>
+        : '«Печать» печатает термоэтикетку для принтера этикеток (копий: ' + st.copies + '). «Сохранить картинку» скачивает файл PNG.'} Код читают сканер в приложении и камера телефона.</div>
     </div>`);
   v.addEventListener('click', async e => {
     const b = e.target.closest('[data-qr]'); if (!b) return;
     const err = $('[data-err]', v); err.textContent = '';
     const act = b.dataset.qr;
     if (act === 'sheet') return openLabels([id]);
-    if (act === 'print') return printQr(id, sub);
-    if (act === 'save') { try { savePng(qrPng(id, sub), qrFileName(id)); haptic.ok(); } catch (x) { err.textContent = 'Не удалось сохранить картинку'; } return; }
+    if (act === 'print') return printQr(id);
+    if (act === 'save') { try { savePng(qrPng(it), qrFileName(id)); haptic.ok(); } catch (x) { err.textContent = 'Не удалось сохранить картинку'; } return; }
     if (act === 'browser') {
-      const url = qrPageUrl(id, sub);
+      const url = qrPageUrl(it, sub, lblSettings());
       try { if (inTg) tg.openLink(url, { try_instant_view: false }); else window.open(url, '_blank'); } catch (x) { err.textContent = 'Не удалось открыть браузер'; }
       return;
     }
@@ -1676,7 +1870,7 @@ function openQr(id) {
       if (b.classList.contains('busy')) return;
       const label = b.textContent; b.classList.add('busy'); b.innerHTML = '<i class="spin"></i>';
       try {
-        const png = qrPng(id, sub);
+        const png = qrPng(it);
         await api('qrSend', { id, png: png.slice(png.indexOf(',') + 1) });
         haptic.ok(); toast('Картинка в чате с ботом', true);
       } catch (x) { haptic.bad(); err.textContent = x.message; }
@@ -1701,7 +1895,11 @@ function addedView(v, id) {
   v.addEventListener('click', e => { if (e.target.closest('[data-added-qr]')) openQr(id); });
 }
 
-/** Страница, открытая по ссылке #labels=… или #qr=…: только этикетки или один QR-код и кнопка печати, вход не нужен. */
+/**
+ * Страница, открытая по ссылке #labels=… или #qr=…: только этикетки или один QR-код и кнопка печати, вход не нужен.
+ * Новые ссылки несут названия и серийные номера (&n=, &s=) и настройки (&f= формат, &o= поворот, &c= копии);
+ * старые ссылки (только номера) тоже открываются: на этикетке QR-код и номер.
+ */
 function labelPageMode() {
   const h = location.hash.slice(1), parts = {};
   h.split('&').forEach(kv => { const i = kv.indexOf('='); if (i > 0) parts[kv.slice(0, i)] = kv.slice(i + 1); });
@@ -1709,24 +1907,37 @@ function labelPageMode() {
   const single = parts.qr != null, qid = single ? dec(parts.qr).trim().slice(0, 60) : '';
   const ids = single ? [] : unpackIds(parts.labels);
   const title = dec(parts.t).slice(0, 120);
+  const items = single ? (qid ? [{ id: qid, name: dec(parts.n).slice(0, 60), serial: dec(parts.s).slice(0, 40) }] : []) : parseLinkItems(ids, parts.n, parts.s);
+  const s0 = lblSettings();
+  const st = { fmt: single ? 't' : parts.f === 'a4' ? 'a4' : parts.f === 't' ? 't' : s0.fmt, rot: parts.o != null ? parts.o === '1' : s0.rot, copies: parts.c != null ? clampCopies(parts.c) : s0.copies };
   document.body.className = 'lp-mode';
   root.dataset.theme = 'light';
   ['#nav', 'main', '#tabbar', '#scrim', '#sheet', '#auth', '#selbar'].forEach(s => { const el = $(s); if (el) el.remove(); });
   const tool = document.createElement('div'); tool.className = 'lp-tool';
-  const p = document.createElement('div'); p.id = 'print';
-  if (single) {
-    document.title = 'QR-код ' + qid;
-    tool.innerHTML = `<h1>QR-код ${esc(qid)}</h1><p>Печать: бумага А4, масштаб 100%. На телефоне: «Поделиться», затем «Напечатать». Сохранить: кнопка ниже или долгое нажатие на картинку, затем «Сохранить» («Добавить в Фото»).</p>
-      ${qid ? '<button class="btn wide" id="lpPrint">Печать</button><button class="btn tint wide" id="lpSave">Сохранить картинку</button>' : ''}`;
-    p.innerHTML = qid ? `<div class="qrone"><img src="${qrPng(qid, title)}" alt="QR-код ${esc(qid)}"></div>` : '<p class="lp-tool">В ссылке нет номера машинки.</p>';
-  } else {
-    document.title = 'Этикетки' + (title ? ': ' + title : '');
-    tool.innerHTML = `<h1>Этикетки${title ? ': ' + esc(title) : ''}</h1><p>${ids.length} шт., листов А4: ${Math.ceil(ids.length / 21)}. Печать: бумага А4, масштаб 100%, поля «нет» или минимальные. На телефоне: «Поделиться», затем «Напечатать» (или «Печать»).</p>${ids.length ? '<button class="btn wide" id="lpPrint">Печать</button>' : ''}`;
-    p.innerHTML = ids.length ? labelSheetHtml(ids, title) : '<p class="lp-tool">В ссылке нет номеров машинок.</p>';
-  }
-  document.body.prepend(p); document.body.prepend(tool);
-  const pb = $('#lpPrint'); if (pb) pb.addEventListener('click', () => window.print());
-  const sb = $('#lpSave'); if (sb) sb.addEventListener('click', () => savePng($('#print img').src, qrFileName(qid)));
+  const prev = document.createElement('div'); prev.className = 'lp-prev';
+  document.body.prepend(prev); document.body.prepend(tool);
+  const render = () => {
+    const t = st.fmt !== 'a4', how = t
+      ? `Принтер этикеток (Xprinter): в окне печати выберите этот принтер, размер бумаги ${tlDims(st)}, масштаб 100% (не «по размеру»), поля «нет». На телефоне: «Поделиться», затем «Напечатать».`
+      : 'Печать: бумага А4, масштаб 100%, поля «нет» или минимальные. На телефоне: «Поделиться», затем «Напечатать» (или «Печать»).';
+    if (single) {
+      document.title = 'QR-код ' + qid;
+      tool.innerHTML = `<h1>QR-код ${esc(qid)}</h1><p data-ltotal>Этикетка ${tlDims(st)}, копий: ${st.copies}, всего этикеток: ${st.copies}. ${how} Сохранить: кнопка ниже или долгое нажатие на картинку, затем «Сохранить» («Добавить в Фото»).</p>
+        ${qid ? lblControls(st, true) + '<button class="btn wide" id="lpPrint">Печать</button><button class="btn tint wide" id="lpSave">Сохранить картинку</button>' : ''}`;
+      prev.innerHTML = qid ? `<div class="qrone"><img src="${qrPng(items[0])}" alt="QR-код ${esc(qid)}"></div>` : '<p class="lp-tool">В ссылке нет номера машинки.</p>';
+    } else {
+      document.title = 'Этикетки' + (title ? ': ' + title : '');
+      tool.innerHTML = `<h1>Этикетки${title ? ': ' + esc(title) : ''}</h1><p data-ltotal>${ids.length} шт., ${lblTotalText(ids.length, st)}. ${how}</p>
+        ${ids.length ? lblControls(st) + '<button class="btn wide" id="lpPrint">Печать</button>' : ''}`;
+      prev.innerHTML = !ids.length ? '<p class="lp-tool">В ссылке нет номеров машинок.</p>' : t ? thermalPreviewHtml(items, st) : '';
+    }
+    if (items.length) fillPrint(items, title, st); else { const p = $('#print') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'print' })); p.innerHTML = ''; }
+    const p = $('#print'); if (p.parentNode !== document.body || p.previousSibling !== prev) prev.after(p);
+    const pb = $('#lpPrint'); if (pb) pb.addEventListener('click', () => window.print());
+    const sb = $('#lpSave'); if (sb) sb.addEventListener('click', () => savePng($('.qrone img').src, qrFileName(qid)));
+  };
+  tool.addEventListener('click', e => { if (lblControlClick(e, st)) render(); });
+  render();
 }
 
 /* ---------- Сканер QR-кодов (Telegram) ---------- */
