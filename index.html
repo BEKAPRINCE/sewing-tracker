@@ -396,13 +396,10 @@ body.lp-mode #print { display: block; padding: 0 12px 24px; }
 .lp-tool h1 { font-size: 24px; margin: 0 0 6px; }
 .lp-tool p { color: #3c3c43; font-size: 15px; margin: 0 0 12px; }
 .lp-tool .btn + .btn { margin-top: 10px; }
-/* QR-код одной машинки: крупно на экране, отдельная картинка для чата, сохранения и печати */
-.qrbig { background: #fff; color: #000; border-radius: 18px; padding: 16px 16px 14px; margin: 0 auto 16px; max-width: 340px; text-align: center; box-shadow: 0 1px 0 var(--sep), 0 6px 24px rgba(0,0,0,.08); }
-.qrbig svg { width: 100%; max-width: 300px; height: auto; display: block; margin: 0 auto; }
-.qrbig b { display: block; font-size: 30px; letter-spacing: .4px; line-height: 1.15; overflow-wrap: anywhere; }
-.qrbig span { display: block; font-size: 14px; color: #3c3c43; margin-top: 4px; overflow-wrap: anywhere; }
-.qrbig.small { max-width: 200px; padding: 10px 10px 8px; }
-.qrbig.small b { font-size: 20px; }
+/* QR-код одной машинки: на экране превью термоэтикетки (та же раскладка, что при печати), отдельная картинка для чата */
+.qrprev { display: flex; justify-content: center; margin: 4px auto 16px; }
+.qrprev .tlabel { border-radius: 4px; box-shadow: 0 0 0 1px rgba(60,60,67,.2), 0 4px 18px rgba(0,0,0,.14); }
+:root[data-theme="dark"] .qrprev .tlabel { box-shadow: 0 0 0 1px rgba(255,255,255,.24), 0 6px 24px rgba(0,0,0,.6); }
 .qrone { text-align: center; color: #000; background: #fff; padding: 12px; margin: 0 auto; max-width: 420px; border-radius: 16px; }
 .qrone img { width: 100%; max-width: 380px; height: auto; display: block; margin: 0 auto; }
 /* Термоэтикетки 35×50 мм (Xprinter): размеры задаёт скрипт в точках принтера (8 точек на мм) */
@@ -1021,6 +1018,7 @@ function popView() {
   if (views.length < 2) return closeSheet();
   const v = views.pop(); const prev = views[views.length - 1];
   v.classList.add('enter'); prev.classList.remove('below');
+  if (prev._refresh) prev._refresh();
   setTimeout(() => v.remove(), 520);
 }
 scrim.addEventListener('click', closeSheet);
@@ -1812,6 +1810,31 @@ function qrInfo(id) {
   const m = S.data && S.data.machines.find(x => x[M.id] === id);
   return m ? [`${m[M.brand]} ${m[M.model]}`.trim(), m[M.factory]].filter(Boolean).join(' · ') : '';
 }
+/**
+ * Превью термоэтикетки на экране: та же раскладка tlLayout/tlHtml, что и при печати, k px на точку принтера,
+ * поэтому шрифты, переносы и сокращения те же. Мельче QRP_MIN шрифт этикетки стал бы меньше 9 px.
+ */
+const QRP_MIN = rot => rot ? 0.65 : 0.6;
+const qrPreviewHtml = (it, rot, k) =>
+  `<div class="qrprev" role="img" aria-label="Этикетка ${rot ? '50 × 35' : '35 × 50'} мм: машинка ${esc(it.id)}" data-k="${k}">${tlHtml(it, rot, k, 'px')}</div>`;
+/**
+ * Вписывает превью в экран v: по ширине не больше maxW и ширины экрана, по высоте так, чтобы кнопки (.actions)
+ * под ним были видны без прокрутки, но не мельче QRP_MIN. Вызывать, когда v уже на странице.
+ */
+function fitQrPreview(v, it, rot, maxW) {
+  const box = $('.qrprev', v), body = $('.view-body', v), act = $('.actions', v);
+  if (!box || !body) return;
+  const W = rot ? TL_H : TL_W, H = rot ? TL_W : TL_H, cs = getComputedStyle(body);
+  const bw = body.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  let k = Math.min(maxW, bw > 0 ? bw : window.innerWidth - 32) / W;
+  const cur = +box.dataset.k, lab = box.firstElementChild;
+  if (act && body.clientHeight > 0 && lab) {
+    const extra = act.offsetTop + act.offsetHeight - body.offsetTop - body.clientHeight - lab.offsetHeight + H * k;
+    if (extra > 0) k = Math.min(k, (H * k - extra) / H);
+  }
+  k = Math.max(QRP_MIN(rot), Math.floor(k * 1000) / 1000);
+  if (Math.abs(k - cur) > 0.001) { box.innerHTML = tlHtml(it, rot, k, 'px'); box.dataset.k = k; }
+}
 /** PNG в пропорции этикетки 35×50: та же раскладка, scale пикселей на точку принтера (1 = 203 dpi, 280×400). */
 function qrPng(it, scale = 3) {
   if (typeof it === 'string') it = labelItem(it);
@@ -1839,9 +1862,10 @@ const qrPageUrl = (it, sub, st) => pageUrl() + '#qr=' + encodeURIComponent(it.id
 function openQr(id) {
   haptic.soft();
   const sub = qrInfo(id), it = labelItem(id), inTg = !!(tg && tg.initData), send = inTg && HAS('qrSend'), st = lblSettings();
+  const maxW = rot => rot ? 336 : 280, k0 = rot => Math.max(QRP_MIN(rot), Math.min(maxW(rot), window.innerWidth - 32) / (rot ? TL_H : TL_W));
   const v = pushView(`<div class="view-head"><button class="back" data-back>${ICON.back}<span>Назад</span></button>QR-код</div>
     <div class="view-body">
-      <div class="qrbig" role="img" aria-label="QR-код машинки ${esc(id)}">${QR.svg(qrText(id))}<b>${esc(id)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</div>
+      ${qrPreviewHtml(it, st.rot, k0(st.rot))}
       <div class="actions" style="grid-template-columns:1fr">
         ${send ? '<button class="btn" data-qr="send">Прислать картинкой в чат</button>' : ''}
         ${inTg ? `<button class="btn ${send ? 'tint' : ''}" data-qr="browser">Открыть в браузере</button>` : '<button class="btn" data-qr="save">Сохранить картинку</button>'}
@@ -1854,6 +1878,14 @@ function openQr(id) {
           '«Открыть в браузере» открывает этот код в Safari или Chrome: там есть кнопки «Печать» и «Сохранить картинку», а картинку можно сохранить и долгим нажатием. На компьютере «Печать» работает прямо здесь.'
         : '«Печать» печатает термоэтикетку для принтера этикеток (копий: ' + st.copies + '). «Сохранить картинку» скачивает файл PNG.'} Код читают сканер в приложении и камера телефона.</div>
     </div>`);
+  let rot = st.rot;
+  fitQrPreview(v, it, rot, maxW(rot));
+  /* после окна «Копии, поворот, лист А4» поворот мог измениться: превью и кнопка печати как в настройках */
+  v._refresh = () => {
+    const s2 = lblSettings(), pb = $('[data-qr="print"]', v); if (pb) pb.textContent = `Печать этикетки ${tlDims(s2)}`;
+    if (s2.rot === rot) return;
+    rot = s2.rot; const box = $('.qrprev', v); box.outerHTML = qrPreviewHtml(it, rot, k0(rot)); fitQrPreview(v, it, rot, maxW(rot));
+  };
   v.addEventListener('click', async e => {
     const b = e.target.closest('[data-qr]'); if (!b) return;
     const err = $('[data-err]', v); err.textContent = '';
@@ -1881,10 +1913,11 @@ function openQr(id) {
 }
 /** После добавления машинки: сразу предложить QR-код для наклейки. */
 function addedView(v, id) {
+  const it = labelItem(id), rot = lblSettings().rot;
   v.innerHTML = `<div class="view-head"><span></span>Машинка добавлена<button class="done" data-close>Готово</button></div>
     <div class="view-body">
       <div class="hero"><div class="id">${esc(id)}</div><div class="name">${esc(qrInfo(id) || 'добавлена')}</div></div>
-      <div class="qrbig small" role="img" aria-label="QR-код машинки ${esc(id)}">${QR.svg(qrText(id))}<b>${esc(id)}</b></div>
+      ${qrPreviewHtml(it, rot, QRP_MIN(rot))}
       <div class="actions" style="grid-template-columns:1fr">
         <button class="btn" data-added-qr>QR-код: сохранить или напечатать</button>
         <button class="btn tint" data-open="${esc(id)}">Открыть карточку</button>
@@ -1892,6 +1925,7 @@ function addedView(v, id) {
       <div class="note">Наклейте QR-код на машинку: сканер в приложении откроет по нему её карточку. QR-код можно получить позже в карточке машинки.</div>
     </div>`;
   stagger(v);
+  fitQrPreview(v, it, rot, rot ? 260 : 200);
   v.addEventListener('click', e => { if (e.target.closest('[data-added-qr]')) openQr(id); });
 }
 
