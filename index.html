@@ -447,7 +447,7 @@ const API_URL = "https://script.google.com/macros/s/AKfycbz2--braAscWn7dMHyrJZ6Q
 /* Что записывать в QR-код этикетки. Пусто: только инвентарный номер (SM-0001), его читает сканер в приложении.
    Если в @BotFather создано приложение с короткой ссылкой (/newapp), сюда можно вписать
    "https://t.me/ИМЯ_БОТА/ИМЯ_ПРИЛОЖЕНИЯ?startapp=" и камера телефона будет сразу открывать карточку. */
-const QR_LINK = "";
+const QR_LINK = "https://t.me/cb_mashinki_bot/cb_mash?startapp=";
 
 const tg =window.Telegram && Telegram.WebApp && Telegram.WebApp.initData !== undefined ? Telegram.WebApp : null;
 const DEMO = !API_URL;
