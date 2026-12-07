@@ -153,18 +153,25 @@ button.row:active .chev { transform: translateX(3px); transition-duration: .1s; 
 :root[data-theme="dark"] .tabbar { border-color: rgba(255,255,255,.14); box-shadow: 0 10px 34px rgba(0,0,0,.5), inset 0 .5px 0 rgba(255,255,255,.12); }
 .tabbar { touch-action: none; user-select: none; -webkit-user-select: none; }
 button:focus, button:focus-visible { outline: none; }
-.tab-ind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 4); border-radius: 28px; background: var(--fill);
+.tab-ind { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc((100% - 8px) / 5); border-radius: 28px; background: var(--fill);
   transform: translateX(calc(var(--i, 0) * 100%)); transition: transform .6s var(--spring), background .3s var(--ease), box-shadow .3s var(--ease); will-change: transform; }
 .tab-ind.drag { transition: background .3s var(--ease), box-shadow .3s var(--ease);
   background: color-mix(in srgb, var(--card) 70%, var(--fill)); box-shadow: 0 8px 22px rgba(0,0,0,.22), inset 0 .5px 0 rgba(255,255,255,.45), 0 0 0 .5px rgba(255,255,255,.25); }
 .tab.peek { color: var(--blue); }
-.tab { position: relative; z-index: 1; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--secondary); font-size: 11px; font-weight: 600;
+.tab { position: relative; z-index: 1; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; color: var(--secondary); font-size: 11px; font-weight: 600;
   transition: color .25s var(--ease), transform .4s var(--spring); }
 .tab svg { width: 25px; height: 25px; transition: transform .5s var(--spring); }
-.tab span { transition: opacity .25s var(--ease), max-height .4s var(--spring); max-height: 14px; }
+.tab span { transition: opacity .25s var(--ease), max-height .4s var(--spring); max-height: 14px; white-space: nowrap; }
+.tab:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); border-radius: 28px; }
 .tab.on { color: var(--blue); }
 .tab:active { transform: scale(.92); }
-.tabbar.mini { height: 52px; width: min(calc(100% - 96px), 360px); bottom: calc(6px + var(--sab)); }
+.tabbar.mini { height: 54px; width: min(calc(100% - 64px), 380px); bottom: calc(6px + var(--sab)); }
+/* 5 вкладок на узком экране (320 px): панель шире, подписи чуть плотнее, ничего не обрезается */
+@media (max-width: 374px) {
+  .tabbar { width: calc(100% - 12px); }
+  .tabbar.mini { width: calc(100% - 48px); }
+  .tab { letter-spacing: -.2px; }
+}
 .tabbar.mini .tab span { opacity: 0; max-height: 0; }
 .tabbar.mini .tab { gap: 0; }
 
@@ -323,6 +330,11 @@ button.scope:active { transform: scale(.95); background: var(--fill); transition
 
 /* ---------- Поиск со сканером, инструменты, фильтры ---------- */
 .search.has-scan input { padding-right: 52px; }
+/* ---------- Вкладка QR ---------- */
+.btn.qr-scan { height: 60px; font-size: 18px; border-radius: 16px; margin: 0 0 20px; }
+.btn.qr-scan svg { width: 26px; height: 26px; }
+.qr-off { background: var(--card); border-radius: 12px; padding: 14px 16px; margin-bottom: 20px; font-size: 15px; color: var(--secondary); }
+.qr-off b { display: block; color: var(--label); font-size: 17px; margin-bottom: 4px; }
 .scan-btn { position: absolute; right: 0; top: 0; width: 48px; height: 44px; display: grid; place-items: center; color: var(--blue); border-radius: 10px; }
 .scan-btn svg { position: static; width: 22px; height: 22px; color: var(--blue); }
 .search input { height: 44px; }
@@ -418,6 +430,7 @@ body.lp-mode #print { display: block; padding: 0 12px 24px; }
 <main>
   <section class="screen active" id="screen-overview" data-title="Обзор"></section>
   <section class="screen" id="screen-machines" data-title="Машинки"></section>
+  <section class="screen" id="screen-qr" data-title="QR-коды"></section>
   <section class="screen" id="screen-stats" data-title="Статистика"></section>
   <section class="screen" id="screen-journal" data-title="Журнал"></section>
 </main>
@@ -426,6 +439,7 @@ body.lp-mode #print { display: block; padding: 0 12px 24px; }
   <i class="tab-ind" id="tabInd"></i>
   <button class="tab on" data-tab="overview" role="tab" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg><span>Обзор</span></button>
   <button class="tab" data-tab="machines" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h10"/></svg><span>Машинки</span></button>
+  <button class="tab" data-tab="qr" role="tab" aria-selected="false" aria-label="QR-коды"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="6" height="6" rx="1.2"/><path d="M14 14h2.5v2.5H14zM17.5 17.5H20V20h-2.5zM20 14v1M14 20h1"/></svg><span>QR</span></button>
   <button class="tab" data-tab="stats" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V11M12 20V4M19 20v-6"/></svg><span>Статистика</span></button>
   <button class="tab" data-tab="journal" role="tab" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Журнал</span></button>
 </nav>
@@ -581,6 +595,7 @@ function skeleton() {
   const small = n => Array.from({ length: n }, () => '<div class="skel" style="height:56px;margin-bottom:8px"></div>').join('');
   $('#screen-overview').innerHTML = `<div class="large-title">Обзор</div>` + big(3);
   $('#screen-machines').innerHTML = `<div class="large-title">Машинки</div>` + small(6);
+  $('#screen-qr').innerHTML = `<div class="large-title">QR-коды</div>` + small(4);
   $('#screen-stats').innerHTML = `<div class="large-title">Статистика</div>` + big(2);
   $('#screen-journal').innerHTML = `<div class="large-title">Журнал</div>` + small(6);
 }
@@ -655,11 +670,12 @@ function renderMachines() {
   $('#chips').innerHTML = hasChips ? f.map(x => `<button class="chip ${S.filter === x ? 'on' : ''}" data-chip="${esc(x)}">${esc(x)}</button>`).join('') : '';
   renderList();
 }
+/** Текст машинки для поиска: номер, марка, модель, серийный, цех, место, ответственный, тип, подтип. */
+const hay = m => [m[M.id], m[M.brand], m[M.model], m[M.serial], m[M.shop], m[M.place], m[M.owner], m[M.type], mv(m, 'subtype')].join(' ').toLowerCase();
 /** Машинки списка после фабрики, поиска и фильтров (в порядке таблицы). */
 function listRows() {
   const q = S.q.trim().toLowerCase();
   const only = S.factory === '*' && S.filter !== 'Все' ? S.filter : null;
-  const hay = m => [m[M.id], m[M.brand], m[M.model], m[M.serial], m[M.shop], m[M.place], m[M.owner], m[M.type], mv(m, 'subtype')].join(' ').toLowerCase();
   return scoped().filter(m => (!only || m[M.factory] === only) && (!q || hay(m).includes(q)) && matchFilters(m));
 }
 function renderList() {
@@ -801,6 +817,42 @@ function pickAll() {
 }
 const selectedIds = () => S.data.machines.map(m => m[M.id]).filter(id => S.sel && S.sel.has(id));
 
+/* ---------- Вкладка QR: сканер, этикетки, быстрый поиск ---------- */
+const QR_FIND_MAX = 20;
+function renderQr() {
+  const el = $('#screen-qr');
+  if (!$('#qrq', el)) {
+    el.innerHTML = `<div id="qhead"></div><div id="qtop"></div>
+      <div class="group-title">QR-код одной машинки</div>
+      <div class="search">${ICON.search}<input id="qrq" type="search" placeholder="Инв. номер или серийный" autocomplete="off" autocorrect="off" aria-label="Найти машинку для QR-кода" aria-controls="qres"></div>
+      <div id="qres" aria-live="polite"></div>`;
+    $('#qrq').addEventListener('input', renderQrFind);
+    $('#qrq').addEventListener('keydown', e => { if (e.key !== 'Enter' || e.isComposing) return; const r = qrFind(); if (r.length === 1) { e.preventDefault(); e.target.blur(); openQr(r[0][M.id]); } });
+  }
+  $('#qhead').innerHTML = head('QR-коды') + scopeChip();
+  const n = scoped().length;
+  $('#qtop').innerHTML = (canScan()
+    ? `<button class="btn wide qr-scan" data-scanopen>${ICON.scan}Сканировать QR</button>`
+    : `<div class="qr-off" data-scan-off role="note"><b>Сканер недоступен</b>Сканер QR работает в Telegram на телефоне, версия 6.4 и новее. Обновите Telegram и откройте приложение из чата с ботом. Пока можно найти машинку по номеру ниже.</div>`) +
+    `<div class="group"><button class="row blue" data-qrlabels><div class="grow">Этикетки</div><div class="value">${n} шт., лист А4</div>${ICON.chev}</button></div>`;
+  renderQrFind();
+}
+/** Машинки текущей фабрики по запросу из поля QR: сначала точное совпадение номера или серийного, потом начало номера. */
+function qrFind() {
+  const inp = $('#qrq'), q = inp ? inp.value.trim().toLowerCase() : '';
+  if (!q) return [];
+  const rank = m => { const id = String(m[M.id]).toLowerCase(), sn = String(m[M.serial] || '').toLowerCase(); return id === q || sn === q ? 0 : id.startsWith(q) || sn.startsWith(q) ? 1 : 2; };
+  return scoped().filter(m => hay(m).includes(q)).map((m, i) => [rank(m), i, m]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(x => x[2]);
+}
+function renderQrFind() {
+  const box = $('#qres'); if (!box) return;
+  const q = $('#qrq').value.trim(), rows = qrFind(), shown = rows.slice(0, QR_FIND_MAX);
+  if (!q) { box.innerHTML = `<div class="note" style="margin-top:-4px">Введите инвентарный или серийный номер: появится список, нажмите на машинку, чтобы открыть её QR-код.</div>`; return; }
+  if (!rows.length) { box.innerHTML = `<div class="empty" style="padding:28px 0">Ничего не найдено</div>`; return; }
+  box.innerHTML = `<div class="group">${shown.map(m => `<button class="row" data-qropen="${esc(m[M.id])}" aria-label="QR-код ${esc(m[M.id])}"><div class="grow"><div style="font-weight:600">${esc(m[M.id])}</div><div class="sub">${esc([`${m[M.brand]} ${m[M.model]}`.trim(), m[M.serial] ? 'с/н ' + m[M.serial] : '', m[M.factory]].filter(Boolean).join(' · '))}</div></div>${ICON.chev}</button>`).join('')}</div>` +
+    (rows.length > shown.length ? `<div class="note">Показаны первые ${shown.length} из ${rows.length}. Уточните номер.</div>` : '');
+}
+
 /* ---------- Статистика ---------- */
 function bars(rows, color, maxV) {
   const max = maxV || Math.max(1, ...rows.map(r => r.v));
@@ -878,23 +930,24 @@ function renderJournal() {
 }
 const exists = id => S.data.machines.some(m => m[M.id] === id);
 
-function renderAll() { renderOverview(); renderMachines(); renderStats(); if (S.journal) renderJournal(); }
+function renderAll() { renderOverview(); renderMachines(); renderQr(); renderStats(); if (S.journal) renderJournal(); }
 
 /* ---------- Вкладки ---------- */
+const TABS = ['overview', 'machines', 'qr', 'stats', 'journal'];
 function setTab(tab) {
   if (tab === S.tab) { $('#screen-' + tab).scrollTo({ top: 0, behavior: 'smooth' }); return; }
   S.tab = tab; haptic.tap();
   if (S.sel && tab !== 'machines') setSelecting(false);
   document.querySelectorAll('.tab').forEach(b => { const on = b.dataset.tab === tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
-  const order = ['overview', 'machines', 'stats', 'journal'], ni = order.indexOf(tab);
+  const ni = TABS.indexOf(tab);
   document.querySelectorAll('.screen').forEach(s => {
-    const i = order.indexOf(s.id.replace('screen-', ''));
+    const i = TABS.indexOf(s.id.replace('screen-', ''));
     s.classList.toggle('active', i === ni);
     s.classList.toggle('before', i < ni);
   });
   replay($('#screen-' + tab));
   if (tab === 'journal') loadJournal();
-  $('#tabInd').style.setProperty('--i', ['overview', 'machines', 'stats', 'journal'].indexOf(tab));
+  $('#tabInd').style.setProperty('--i', ni);
   $('#tabbar').classList.remove('mini');
   syncNav();
 }
@@ -1893,6 +1946,15 @@ function toast(text, good) {
 /* ---------- Клавиатура ---------- */
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && sheet.classList.contains('on')) { e.preventDefault(); views.length > 1 ? popView() : closeSheet(); return; }
+  /* стрелки, Home и End переключают вкладки нижней панели (как в tablist) */
+  const tb = e.target.closest && e.target.closest('.tab');
+  if (tb && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+    e.preventDefault();
+    const i = TABS.indexOf(tb.dataset.tab), n = TABS.length;
+    const next = TABS[e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + n) % n];
+    setTab(next); const nb = $(`.tab[data-tab="${next}"]`); if (nb) nb.focus();
+    return;
+  }
   if (e.key === 'Enter' && !e.isComposing && e.target.matches && e.target.matches('.view input:not([type="search"])')) {
     const b = e.target.closest('.view').querySelector('[data-submit]');
     if (b && !b.classList.contains('busy')) { e.preventDefault(); e.target.blur(); b.click(); }
@@ -1989,6 +2051,8 @@ document.addEventListener('click', e => {
     return;
   }
   if (t.closest('[data-scanopen]')) return scanOpen();
+  if (t.closest('[data-qrlabels]')) { haptic.tap(); return openLabels(scoped().map(m => m[M.id])); }
+  const qo = t.closest('[data-qropen]'); if (qo) return openQr(qo.dataset.qropen);
   const ivf = t.closest('[data-invfac]'); if (ivf) return invOpen(ivf.dataset.invfac);
   const act = t.closest('[data-act]'); if (act) { const f = ACTIONS[act.dataset.act]; if (f) f(); }
 });
