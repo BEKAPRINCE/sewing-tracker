@@ -259,7 +259,7 @@ body.dragging main, body.dragging .nav { transition: none; }
 .err { color: var(--red-t); font-size: 13px; margin: -12px 16px 16px; }
 .err:empty { display: none; }
 
-/* ---------- Уведомление ---------- */
+/* ---------- Уведомление (toast) ---------- */
 .toast { position: fixed; top: calc(var(--sat) + 10px); left: 50%; z-index: 50; transform: translate(-50%, -140%); display: flex; align-items: center; gap: 8px;
   padding: 11px 18px; border-radius: 22px; background: var(--card); box-shadow: 0 8px 30px rgba(0,0,0,.18); font-weight: 500; font-size: 15px; transition: transform .6s var(--spring); max-width: 90%; }
 .toast.on { transform: translate(-50%, 0); }
@@ -381,6 +381,15 @@ body.sheet-open .selbar { transform: translateX(-50%) translateY(170%); }
 .inv-top .t { height: 8px; border-radius: 4px; background: var(--fill); overflow: hidden; }
 .inv-top .t i { display: block; height: 100%; background: var(--green); border-radius: 4px; width: var(--w, 0%); transition: width .6s var(--spring); }
 .subrow { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; color: var(--secondary); margin: -6px 0 12px 14px; }
+
+/* ---------- Передачи с подтверждением ---------- */
+/* рамка фокуса для клавиатуры (при нажатии пальцем не видна) */
+button.row:focus-visible { box-shadow: inset 0 0 0 2px var(--blue); }
+.btn:focus-visible, .chip:focus-visible { box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 45%, transparent); }
+.tr-badge { display: inline-grid; place-items: center; flex: none; min-width: 26px; height: 26px; padding: 0 8px; border-radius: 13px; background: var(--fill); color: var(--secondary); font-size: 14px; font-weight: 700; }
+.tr-badge.on { background: var(--red-fill); color: #fff; }
+.pill.transit { white-space: normal; text-align: right; }
+.row .pill.qrmark { margin-left: 6px; vertical-align: 1px; }
 
 /* ---------- Этикетки с QR-кодом ---------- */
 #print { display: none; }
@@ -514,11 +523,11 @@ async function api(action, payload) {
 
 /* ---------- Состояние и утилиты ---------- */
 // индексы полей машинки в списке
-const M = { id: 0, brand: 1, model: 2, factory: 3, status: 4, type: 5, serial: 6, since: 7, shop: 8, place: 9, owner: 10, interval: 11, next: 12, last: 13, repairs: 14, note: 15, subtype: 16, rating: 17 };
+const M = { id: 0, brand: 1, model: 2, factory: 3, status: 4, type: 5, serial: 6, since: 7, shop: 8, place: 9, owner: 10, interval: 11, next: 12, last: 13, repairs: 14, note: 15, subtype: 16, rating: 17, transit: 18 };
 const S = { data: null, token: '', user: null, factory: '', tab: 'overview', filter: 'Все', q: '', journal: null, fl: { type: '', sub: '', brand: '', rating: '' }, sel: null };
 const QS = new URLSearchParams(location.search);
 /* права ролей (повторяют серверные; сервер проверяет их сам) */
-const PERMS = { 'Менеджер': ['add', 'move', 'repair', 'done', 'service', 'status', 'update', 'delete', 'delHist', 'restore', 'inventory', 'invManage'], 'Оператор': ['add', 'move', 'repair', 'done', 'service', 'inventory'] };
+const PERMS = { 'Менеджер': ['add', 'move', 'repair', 'done', 'service', 'status', 'update', 'delete', 'delHist', 'restore', 'inventory', 'invManage', 'transferAccept', 'transferCancel', 'transferCancelAny'], 'Оператор': ['add', 'move', 'repair', 'done', 'service', 'inventory', 'transferCancel'] };
 const can = p => !!S.user && (S.user.role === 'Владелец' || (PERMS[S.user.role] || []).includes(p));
 /* что умеет сервер: старая версия Apps Script не присылает список, тогда новые кнопки не показываются */
 const HAS = f => !!(S.data && Array.isArray(S.data.features) && S.data.features.includes(f));
@@ -539,6 +548,20 @@ const toStateOf = (status, next) => { if (status === 'Списана') return nu
 const toState = m => toStateOf(m[M.status], m[M.next]);
 const pillRaw = (t, tc, bg) => `<span class="pill" style="color:${tc};background:color-mix(in srgb, ${bg} 8%, transparent)">${esc(t)}</span>`;
 const toPill = (status, next) => { const s = toStateOf(status, next); return s === 'over' ? pillRaw('ТО просрочено', 'var(--red-t)', 'var(--red)') : s === 'soon' ? pillRaw('ТО скоро', 'var(--orange-t)', 'var(--orange)') : ''; };
+/* передачи с подтверждением: включены, если сервер прислал возможность 'transfers' (Features.gs новой версии) */
+const trOn = () => HAS('transfers');
+const transitPill = to => to ? `<span class="pill transit" style="color:color-mix(in srgb, var(--blue) 80%, var(--label));background:color-mix(in srgb, var(--blue) 8%, transparent)">в пути → ${esc(to)}</span>` : '';
+const TR_COLORS = { 'Ожидает': ['var(--orange-t)', 'var(--orange)'], 'Принято': ['var(--green-t)', 'var(--green)'], 'Отклонено': ['var(--red-t)', 'var(--red)'], 'Отменено': ['var(--gray-t)', 'var(--gray)'] };
+const trPill = s => { const c = TR_COLORS[s] || TR_COLORS['Ожидает']; return pillRaw(s || 'Ожидает', c[0], c[1]); };
+/** Итог передачи одной плашкой: ждёт, принято, частично принято, отклонено, отменено. */
+const trSumPill = t => t.pending ? trPill('Ожидает') : t.accepted && t.accepted < t.total ? pillRaw(`принято ${t.accepted} из ${t.total}`, 'var(--green-t)', 'var(--green)') : trPill(t.status);
+/** Нужна ли приёмка на фабрике "куда" (сервер присылает список; старый ответ без списка: правило по умолчанию). */
+function needsConfirm(to) {
+  if (!trOn()) return false;
+  const t = S.data.transfers;
+  if (t && Array.isArray(t.confirmTo)) return t.confirmTo.includes(to);
+  return !!S.user && S.user.role !== 'Владелец' && !S.data.factories.includes(to);
+}
 /* итоги считаются на устройстве по доступным машинкам: [заголовки, фабрики..., всего] */
 function calcTotals(ms, factories) {
   const head = ['Фабрика', 'Всего машинок', 'В работе', 'На складе', 'В ремонте', 'Списана', 'ТО просрочено', 'ТО скоро'];
@@ -639,7 +662,13 @@ function renderOverview() {
   const total = t[t.length - 1];
   const tile = (k, v, c) => `<div class="tile"><div class="k"><i style="background:${c}"></i>${k}</div><div class="v">${esc(v)}</div></div>`;
   const over = num(total[6]), oc = over > 0 ? 'var(--red)' : 'var(--green)', ot = over > 0 ? 'var(--red-t)' : 'var(--green-t)';
-  $('#screen-overview').innerHTML = head('Обзор') + scopeChip() + `
+  /* передачи: входящие (ждут решения) наверху, если они есть; иначе блок внизу */
+  const tc = trOn() && S.data.transfers ? S.data.transfers : null, inc = tc ? num(tc.incoming) : 0, outN = tc ? num(tc.outgoing) : 0;
+  const trBlock = !tc ? '' : `<div class="group-title">Передачи между фабриками</div><div class="group">
+      ${can('transferAccept') ? `<button class="row" data-trlist="in" aria-label="Входящие передачи: ${inc ? 'ждут решения ' + inc : 'новых нет'}"><div class="grow"><div>Входящие</div><div class="sub">${inc ? 'ждут вашего решения' : 'новых нет'}</div></div><span class="tr-badge ${inc ? 'on' : ''}" aria-hidden="true">${inc}</span>${ICON.chev}</button>` : ''}
+      <button class="row" data-trlist="out" aria-label="Исходящие передачи: ${outN ? 'ждут приёма ' + outN : 'ожидающих нет'}"><div class="grow"><div>Исходящие</div><div class="sub">${outN ? 'ждут приёма на другой фабрике' : 'отправленные вами'}</div></div><span class="tr-badge" aria-hidden="true">${outN}</span>${ICON.chev}</button>
+    </div>`;
+  $('#screen-overview').innerHTML = head('Обзор') + scopeChip() + (inc ? trBlock : '') + `
     ${t.slice(1, t.length - 1).map(card).join('')}
     ${multi ? `<div class="group-title rise" style="animation-delay:260ms;margin-top:8px">Всего по выбранным фабрикам</div>
     <div class="total rise" style="animation-delay:300ms">
@@ -652,6 +681,7 @@ function renderOverview() {
         ${tile('На складе', total[3], 'var(--blue)')}${tile('ТО в ближайшие 7 дней', total[7], 'var(--orange)')}
       </div>
     </div>` : ''}
+    ${inc ? '' : trBlock}
     <div class="note" style="margin:-8px 16px 0;text-align:center">Вы вошли как ${esc(S.user.name)}, ${esc(S.user.role).toLowerCase()}</div>`;
 }
 
@@ -702,7 +732,7 @@ function renderList() {
     const where = [m[M.shop], m[M.place]].filter(Boolean).join(', ');
     const on = picking && S.sel.has(m[M.id]);
     const inner = `<div class="grow"><div style="font-weight:600">${esc(m[M.id])}</div><div class="sub">${esc(m[M.brand])} ${esc(m[M.model])} · ${esc(m[M.factory])}</div>${where || m[M.owner] ? `<div class="sub">${esc([where, m[M.owner]].filter(Boolean).join(' · '))}</div>` : ''}</div>
-      <div class="pills">${pill(m[M.status])}${to}</div>`;
+      <div class="pills">${pill(m[M.status])}${to}${transitPill(mv(m, 'transit'))}</div>`;
     return picking
       ? `<button class="row vis ${on ? 'picked' : ''}" data-pick="${esc(m[M.id])}" role="checkbox" aria-checked="${on}"><span class="pick">${ICON.tick}</span>${inner}</button>`
       : `<button class="row vis" data-open="${esc(m[M.id])}">${inner}${ICON.chev}</button>`; }).join('')}</div>` : `<div class="empty">Ничего не найдено</div>`;
@@ -1070,9 +1100,9 @@ function detailHtml(d) {
   const nextText = d.nextTo ? d.nextTo + (st === 'over' ? ` (просрочено на ${-dn} дн.)` : st === 'soon' ? (dn === 0 ? ' (сегодня)' : ` (через ${dn} дн.)`) : '') : '';
   return `<div class="view-head"><span></span><button class="done" data-close>Закрыть</button></div>
   <div class="view-body">
-    <div class="hero rise"><div class="id">${esc(d.id)}</div><div class="name">${esc(d.brand)} ${esc(d.model)}</div><div class="pills" style="margin-top:10px;align-items:center">${pill(d.status)}${toPill(d.status, d.nextTo)}</div></div>
+    <div class="hero rise"><div class="id">${esc(d.id)}</div><div class="name">${esc(d.brand)} ${esc(d.model)}</div><div class="pills" style="margin-top:10px;align-items:center">${pill(d.status)}${toPill(d.status, d.nextTo)}${transitPill(d.transit)}</div></div>
     <div class="actions">
-      <button class="btn" data-act="move">Передать</button>
+      ${d.transit ? `<button class="btn tint" data-act="transit" aria-label="В пути на фабрику ${esc(d.transit)}: открыть передачу">В пути</button>` : '<button class="btn" data-act="move">Передать</button>'}
       <button class="btn tint" data-act="${d.openRepair ? 'done' : 'repair'}">${d.openRepair ? 'Закрыть ремонт' : 'В ремонт'}</button>
     </div>
     <div class="group rise" style="animation-delay:60ms">
@@ -1081,7 +1111,7 @@ function detailHtml(d) {
       ${can('update') ? `<button class="row blue" data-act="edit"><div class="grow">Изменить данные</div>${ICON.chev}</button>` : ''}
     </div>
     <div class="group rise" style="animation-delay:100ms">
-      ${info('Фабрика', d.factory)}${info('Цех / линия', d.shop)}${info('Рабочее место', d.place)}${info('Ответственный', d.owner)}
+      ${info('Фабрика', d.factory)}${info('Передача', d.transit ? `в пути на фабрику ${d.transit}, ждёт приёма` : '')}${info('Цех / линия', d.shop)}${info('Рабочее место', d.place)}${info('Ответственный', d.owner)}
       ${info('Тип', d.type ? typeLabel(d.type) : '')}${info('Подтип', d.subtype ? subLabel(d.type, d.subtype) : '')}
       ${d.rating ? `<div class="row"><div class="grow">Оценка состояния</div><div class="value">${esc(d.rating)} из 5 · ${esc(RATING_NAMES[d.rating] || '')}<span class="stars" aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= Number(d.rating) ? 'on' : ''}"></i>`).join('')}</span></div></div>` : ''}
       ${info('Серийный номер', d.serial)}${info('В эксплуатации с', d.since)}
@@ -1278,10 +1308,40 @@ function actMove() {
   const d = CUR, options = (S.data.destinations || S.data.factories).filter(f => f !== d.factory);
   const v = formView('Передать', `
     <div class="group-title">Куда</div>${choice(options, options[0])}
-    <div class="field">${input('recv', 'Кто принял', '', 'placeholder="Необязательно" autocomplete="off"')}</div>
+    <div class="field" data-recvbox>${input('recv', 'Кто принял', '', 'placeholder="Необязательно" autocomplete="off"')}</div>
+    <div class="note hidden" data-trnote></div>
     <div class="note">Сейчас: ${esc(d.factory || '—')}</div>`, 'Передать');
-  wireChoice(v, options[0]);
-  $('[data-submit]', v).onclick = () => { const f = formData(v); submit(v, () => api('move', { id: d.id, to: f.sel, recv: f.recv }), `${d.id} передана: ${f.sel}`); };
+  wireChoice(v, options[0]); trFormSync(v, [d.factory], false);
+  v.addEventListener('click', e => { if (e.target.closest('[data-opt]')) trFormSync(v, [d.factory], false); });
+  $('[data-submit]', v).onclick = () => {
+    const f = formData(v), pend = needsConfirm(f.sel);
+    submit(v, () => api('move', { id: d.id, to: f.sel, recv: pend ? '' : f.recv }),
+      r => r && r.pending ? (r.message || 'Передача отправлена на подтверждение') : `${d.id} передана: ${f.sel}`,
+      r => r && r.pending ? trSentView(v, r) : closeSheet());
+  };
+}
+/** Форма передачи: если нужна приёмка, поле «Кто принял» прячется (примет менеджер) и появляется пояснение. */
+function trFormSync(v, froms, many) {
+  const to = v.dataset.sel, pend = needsConfirm(to) && froms.some(f => f !== to);
+  const box = $('[data-recvbox]', v), note = $('[data-trnote]', v), btn = $('[data-submit]', v);
+  if (box) box.classList.toggle('hidden', pend);
+  note.classList.toggle('hidden', !pend);
+  note.textContent = pend ? `${many ? 'Машинки должен принять' : 'Машинку должен принять'} менеджер фабрики ${to}: ему придёт сообщение от бота. До приёма ${many ? 'они числятся' : 'она числится'} на прежней фабрике с пометкой «в пути».` : '';
+  if (!btn.classList.contains('busy') && !btn.classList.contains('done')) btn.textContent = pend ? 'Отправить на приёмку' : 'Передать';
+}
+/** Сообщения сервера отправителю: например, менеджер ещё не запускал бота. */
+const trNotesHtml = notes => Array.isArray(notes) && notes.length ? `<div class="group-title">Уведомления</div><div class="group">${notes.map(n => `<div class="row"><div class="grow" style="white-space:normal;color:var(--orange-t);font-size:15px">${esc(n)}</div></div>`).join('')}</div>` : '';
+/** Итог одной передачи, которая ждёт приёма. */
+function trSentView(v, r) {
+  v.innerHTML = `<div class="view-head"><span></span>Передача<button class="done" data-close>Готово</button></div>
+    <div class="view-body">
+      <div class="hero"><div class="id">Ждёт приёма</div><div class="name">${esc(r.message || 'Передача отправлена на подтверждение')}${r.transferId ? ` (№ ${esc(r.transferId)})` : ''}</div></div>
+      <div class="msg">Пока машинка числится на фабрике ${esc(r.factory || '—')}. Когда менеджер фабрики ${esc(r.to || '')} примет её, она переедет сама. Передачу можно отменить в «Исходящих» на экране «Обзор».</div>
+      ${trNotesHtml(r.notes)}
+      <button class="btn wide" data-close>Готово</button>
+      <div class="group" style="margin-top:20px"><button class="row blue" data-trlist="out"><div class="grow">Открыть исходящие</div>${ICON.chev}</button></div>
+    </div>`;
+  stagger(v);
 }
 function actRepair() {
   const d = CUR;
@@ -1366,20 +1426,22 @@ function actMoveMany(ids) {
   const def = dests.find(f => !(from.length === 1 && from[0] === f)) || dests[0];
   const v = formView(`Передать: ${ms.length} шт.`, `
     <div class="group-title">Куда</div>${choice(dests, def)}
-    <div class="field">${input('recv', 'Кто принял', '', 'placeholder="Необязательно" autocomplete="off"')}</div>
+    <div class="field" data-recvbox>${input('recv', 'Кто принял', '', 'placeholder="Необязательно" autocomplete="off"')}</div>
+    <div class="note hidden" data-trnote></div>
     <div class="note">Сейчас: ${esc(from.map(f => `${f} (${by[f]})`).join(', '))}. Машинки, которые уже на выбранной фабрике, останутся на месте.</div>
     <div class="group-title">Машинки</div><div class="group">${ms.slice(0, 60).map(m => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(m[M.id])}</div><div class="sub">${esc(m[M.brand])} ${esc(m[M.model])} · ${esc(m[M.factory])}</div></div></div>`).join('')}${ms.length > 60 ? `<div class="row"><div class="grow sub">и ещё ${ms.length - 60}</div></div>` : ''}</div>`, 'Передать');
-  wireChoice(v, def);
+  wireChoice(v, def); trFormSync(v, from, true);
+  v.addEventListener('click', e => { if (e.target.closest('[data-opt]')) trFormSync(v, from, true); });
   const btn = $('[data-submit]', v), err = $('[data-err]', v);
   btn.onclick = async () => {
     if (btn.classList.contains('busy')) return;
-    const f = formData(v); err.textContent = ''; btn.classList.add('busy'); btn.innerHTML = '<i class="spin"></i>';
+    const f = formData(v), label = btn.textContent; err.textContent = ''; btn.classList.add('busy'); btn.innerHTML = '<i class="spin"></i>';
     try {
-      const r = await moveManyApi(ms.map(m => m[M.id]), f.sel, f.recv);
+      const r = await moveManyApi(ms.map(m => m[M.id]), f.sel, needsConfirm(f.sel) ? '' : f.recv);
       haptic[r.failed.length ? 'warn' : 'ok']();
       showMoveReport(v, r);
     } catch (e) {
-      haptic.bad(); err.textContent = e.message; btn.classList.remove('busy'); btn.textContent = 'Передать';
+      haptic.bad(); err.textContent = e.message; btn.classList.remove('busy'); btn.textContent = label;
     }
   };
 }
@@ -1388,28 +1450,40 @@ async function moveManyApi(ids, to, recv) {
   try { return await api('moveMany', { ids, to, recv }); }
   catch (e) {
     if (!/Неизвестное действие/.test(e.message)) throw e;
-    const moved = [], failed = [];
+    const moved = [], failed = []; let notes = [];
     for (const id of ids) {
       const m = S.data.machines.find(x => x[M.id] === id);
       if (m && m[M.factory] === to) { failed.push({ id, error: 'Уже на фабрике ' + to }); continue; }
-      try { const r = await api('move', { id, to, recv }); moved.push({ id, from: m ? m[M.factory] : '', factory: r.factory }); }
+      try {
+        const r = await api('move', { id, to, recv }), from = m ? m[M.factory] : '';
+        moved.push(r && r.pending ? { id, from, factory: r.factory, pending: true, transferId: r.transferId, warning: r.message } : { id, from, factory: r.factory });
+        if (r && Array.isArray(r.notes)) notes = notes.concat(r.notes.filter(n => !notes.includes(n)));
+      }
       catch (err) { if (err.code === 'auth') throw err; failed.push({ id, error: err.message }); }
     }
-    return { to, moved, failed };
+    return { to, moved, failed, notes };
   }
 }
 function showMoveReport(v, r) {
-  const warn = r.moved.filter(x => x.warning);
+  const done = r.moved.filter(x => !x.pending), pend = r.moved.filter(x => x.pending), warn = done.filter(x => x.warning);
+  const name = !r.moved.length ? 'ничего не передано' : !pend.length ? 'передано: ' + esc(r.to) : !done.length ? 'ждут приёма на фабрике ' + esc(r.to) : `передано: ${done.length}, ждут приёма: ${pend.length}`;
+  const item = (x, color, text) => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(x.id)}</div><div class="sub" style="white-space:normal${color ? ';color:' + color : ''}">${esc(text)}</div></div></div>`;
   v.innerHTML = `<div class="view-head"><span></span>Итог передачи<button class="done" data-close-reload>Готово</button></div>
     <div class="view-body">
-      <div class="hero"><div class="id">${r.moved.length} из ${r.moved.length + r.failed.length}</div><div class="name">${r.moved.length ? 'передано: ' + esc(r.to) : 'ничего не передано'}</div></div>
-      ${r.failed.length ? `<div class="group-title">Не переданы: ${r.failed.length}</div><div class="group">${r.failed.map(x => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(x.id)}</div><div class="sub" style="white-space:normal;color:var(--red-t)">${esc(x.error)}</div></div></div>`).join('')}</div>` : ''}
-      ${r.moved.length ? `<div class="group-title">Переданы: ${r.moved.length}</div><div class="group">${r.moved.map(x => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(x.id)}</div><div class="sub" style="white-space:normal${x.warning ? ';color:var(--orange-t)' : ''}">${x.warning ? esc(x.warning) : esc((x.from || '—') + ' → ' + x.factory)}</div></div></div>`).join('')}</div>` : ''}
+      <div class="hero"><div class="id">${r.moved.length} из ${r.moved.length + r.failed.length}</div><div class="name">${name}</div></div>
+      ${r.failed.length ? `<div class="group-title">Не переданы: ${r.failed.length}</div><div class="group">${r.failed.map(x => item(x, 'var(--red-t)', x.error)).join('')}</div>` : ''}
+      ${pend.length ? `<div class="group-title">Ждут приёма: ${pend.length}</div><div class="group">${pend.map(x => item(x, 'var(--orange-t)', x.warning || 'Ждёт приёма на фабрике ' + r.to)).join('')}</div>
+        <div class="note">Машинки переедут, когда менеджер фабрики ${esc(r.to)} их примет. До этого они числятся на прежней фабрике.</div>` : ''}
+      ${done.length ? `<div class="group-title">Переданы: ${done.length}</div><div class="group">${done.map(x => item(x, x.warning ? 'var(--orange-t)' : '', x.warning || (x.from || '—') + ' → ' + x.factory)).join('')}</div>` : ''}
       ${warn.length ? '<div class="note">Проверьте отмеченные машинки в таблице.</div>' : ''}
+      ${trNotesHtml(r.notes)}
       <button class="btn wide" data-close-reload>Готово</button>
+      ${pend.length ? `<div class="group" style="margin-top:20px"><button class="row blue" data-trlist="out"><div class="grow">Открыть исходящие</div>${ICON.chev}</button></div>` : ''}
     </div>`;
   stagger(v);
-  toast(r.failed.length ? `Передано ${r.moved.length}, не передано ${r.failed.length}` : `Передано: ${r.moved.length}`, !r.failed.length);
+  if (pend.length) load();                               // «в пути» и счётчики на экранах под листом
+  toast(pend.length ? `На приёмку: ${pend.length}${done.length ? `, передано: ${done.length}` : ''}${r.failed.length ? `, не передано: ${r.failed.length}` : ''}`
+    : r.failed.length ? `Передано ${r.moved.length}, не передано ${r.failed.length}` : `Передано: ${r.moved.length}`, !r.failed.length);
 }
 async function closeAndReload() { closeSheet(); if (S.sel) setSelecting(false); await load(); }
 
@@ -2181,6 +2255,222 @@ function invResultView(it, sub) {
   return v;
 }
 
+/* ---------- Передачи с подтверждением: входящие, исходящие, приём по QR ---------- */
+const BACK_BTN = () => `<button class="back" data-back>${ICON.back}<span>Назад</span></button>`;
+/** Список передач: kind 'in' (входящие, ждут решения) или 'out' (исходящие: свои и со своей фабрики). */
+async function openTrList(kind) {
+  haptic.soft();
+  const root = !views.length, title = kind === 'in' ? 'Входящие' : 'Исходящие';
+  const v = pushView(`<div class="view-head">${root ? '<span></span>' : BACK_BTN()}${title}${root ? '<button class="done" data-close>Закрыть</button>' : ''}</div><div class="view-body"><div class="skel" style="height:64px;margin-bottom:8px"></div><div class="skel" style="height:64px"></div></div>`);
+  v._kind = kind === 'in' ? 'in' : 'out'; v.dataset.trlistview = v._kind;
+  v._refresh = () => trListLoad(v);
+  await trListLoad(v);
+  return v;
+}
+async function trListLoad(v) {
+  const body = $('.view-body', v);
+  try {
+    const r = await api('trList');
+    if (!document.body.contains(v)) return;
+    body.innerHTML = trListHtml(v._kind, v._kind === 'in' ? r.incoming : r.outgoing);
+    stagger(v);
+  } catch (e) { if (document.body.contains(v)) body.innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+function trListHtml(kind, list) {
+  list = Array.isArray(list) ? list : [];
+  if (!list.length) return `<div class="empty">${kind === 'in' ? 'Входящих передач нет' : 'Исходящих передач нет'}</div>
+    <div class="note" style="margin-top:0;text-align:center">${kind === 'in' ? (can('transferAccept') ? 'Когда другая фабрика отправит вам машинки, они появятся здесь, а бот пришлёт сообщение.' : 'Входящие передачи принимает менеджер фабрики.') : 'Здесь видны передачи на другие фабрики, которые ждут приёма, и решения за последнюю неделю.'}</div>`;
+  const pend = list.filter(t => t.pending > 0), done = list.filter(t => !t.pending);
+  const row = t => `<button class="row" data-tr="${esc(t.id)}"><div class="grow"><div style="font-weight:600">№ ${esc(t.id)} · ${esc(t.from)} → ${esc(t.to)}</div>
+      <div class="sub">${esc([t.total + ' шт.', t.by, t.created].filter(Boolean).join(' · '))}</div>
+      ${t.pending && t.pending < t.total ? `<div class="sub">ждут решения: ${t.pending} из ${t.total}</div>` : ''}
+      ${!t.pending && t.reason ? `<div class="sub" style="white-space:normal">Причина: ${esc(t.reason)}</div>` : ''}</div>
+    <div class="pills">${trSumPill(t)}</div>${ICON.chev}</button>`;
+  return (pend.length ? `<div class="group-title">${kind === 'in' ? 'Ждут вашего решения' : 'Ждут приёма'}: ${pend.length}</div><div class="group">${pend.map(row).join('')}</div>` : '') +
+    (done.length ? `<div class="group-title">Решено за неделю</div><div class="group">${done.map(row).join('')}</div>` : '');
+}
+/** Одна передача: машинки с галочками, сканер, «Принять отмеченные», «Отклонить», «Отменить передачу». */
+async function openTransfer(id) {
+  haptic.soft();
+  const root = !views.length;
+  const v = pushView(`<div class="view-head">${root ? '<span></span>' : BACK_BTN()}Передача${root ? '<button class="done" data-close>Закрыть</button>' : ''}</div><div class="view-body"><div class="skel" style="height:110px;margin-bottom:14px"></div><div class="skel" style="height:200px"></div></div>`);
+  v._tid = String(id); v.dataset.trview = v._tid;
+  v.addEventListener('click', e => trClick(v, e));
+  v._refresh = () => trLoad(v);
+  await trLoad(v);
+  return v;
+}
+async function trLoad(v) {
+  try {
+    const r = await api('trGet', { id: v._tid });
+    if (!document.body.contains(v)) return;
+    v._d = r; trRestore(v); trRender(v);
+  } catch (e) { if (document.body.contains(v)) $('.view-body', v).innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+/* отметки хранятся на этом телефоне (localStorage), пока менеджер не нажмёт «Принять отмеченные» */
+const trKey = id => 'sm_tr_' + id;
+const trAble = v => v._d.items.filter(x => x.status === 'Ожидает' && !x.problem);
+function trRestore(v) {
+  const ok = new Set(trAble(v).map(x => x.id));
+  if (!v._p) {
+    let s = {}; try { s = JSON.parse(localStorage.getItem(trKey(v._tid)) || '{}') || {}; } catch (e) {}
+    v._p = new Set((Array.isArray(s.p) ? s.p : []).filter(id => ok.has(id)));
+    v._s = new Set((Array.isArray(s.s) ? s.s : []).filter(id => v._p.has(id)));
+  } else { v._p = new Set([...v._p].filter(id => ok.has(id))); v._s = new Set([...v._s].filter(id => v._p.has(id))); }
+  trSave(v);
+}
+function trSave(v) {
+  try { if (v._p.size) localStorage.setItem(trKey(v._tid), JSON.stringify({ p: [...v._p], s: [...v._s] })); else localStorage.removeItem(trKey(v._tid)); } catch (e) {}
+}
+const trItemSub = x => [x.name, x.subtype || x.type, x.serial ? 'сер. ' + x.serial : ''].filter(Boolean).join(' · ') || 'нет данных в таблице';
+const trTopHtml = (k, n, q) => `<div class="k">Отмечено</div><div class="big">${k}<small>из ${n}</small></div><div class="t"><i style="--w:${n ? k / n * 100 : 0}%"></i></div>${q ? `<div class="k" style="margin-top:8px">из них по QR: ${q}</div>` : ''}`;
+function trRender(v) {
+  const tr = v._d.tr, items = v._d.items, root = views[0] === v;
+  const pend = items.filter(x => x.status === 'Ожидает'), decided = items.filter(x => x.status !== 'Ожидает'), able = pend.filter(x => !x.problem);
+  const dec = !!tr.canDecide && pend.length > 0;
+  const pickRow = x => x.problem
+    ? `<div class="row"><span class="pick" aria-hidden="true"></span><div class="grow"><div style="font-weight:600">${esc(x.id)}</div><div class="sub" style="white-space:normal;color:var(--red-t)">${esc(x.problem)}. Принять нельзя.</div></div></div>`
+    : `<button class="row ${v._p.has(x.id) ? 'picked' : ''}" data-trpick="${esc(x.id)}" role="checkbox" aria-checked="${v._p.has(x.id)}"><span class="pick">${ICON.tick}</span><div class="grow"><div style="font-weight:600">${esc(x.id)}<span class="pill qrmark ${v._s.has(x.id) ? '' : 'hidden'}" data-qrmark style="color:color-mix(in srgb, var(--blue) 80%, var(--label));background:color-mix(in srgb, var(--blue) 8%, transparent)">QR</span></div><div class="sub">${esc(trItemSub(x))}</div></div></button>`;
+  const waitRow = x => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(x.id)}</div><div class="sub">${esc(trItemSub(x))}</div>${x.problem ? `<div class="sub" style="white-space:normal;color:var(--red-t)">${esc(x.problem)}</div>` : ''}</div><div class="pills">${trPill('Ожидает')}</div></div>`;
+  const doneRow = x => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(x.id)}</div>
+      <div class="sub" style="white-space:normal">${esc([x.status === 'Принято' && x.how ? (x.how === 'QR' ? 'по QR' : 'вручную') : '', x.decidedBy, x.decided].filter(Boolean).join(' · '))}</div>
+      ${x.reason ? `<div class="sub" style="white-space:normal">Причина: ${esc(x.reason)}</div>` : ''}</div><div class="pills">${trPill(x.status)}</div></div>`;
+  v.innerHTML = `<div class="view-head">${root ? '<span></span>' : BACK_BTN()}Передача${root ? '<button class="done" data-close>Закрыть</button>' : ''}</div>
+    <div class="view-body">
+      <div class="hero"><div class="id">№ ${esc(tr.id)}</div><div class="name">${esc(tr.from)} → ${esc(tr.to)}</div>
+        <div class="name" style="font-size:15px">${esc([tr.by ? 'отправил ' + tr.by : '', tr.created].filter(Boolean).join(', '))}</div><div style="margin-top:10px">${trSumPill(tr)}</div></div>
+      ${dec ? `<div class="panel inv-top" data-trtop>${trTopHtml(v._p.size, able.length, v._s.size)}</div>
+        ${canScan() ? `<button class="btn wide qr-scan" data-trscan>${ICON.scan}Сканировать QR</button>` : '<div class="qr-off" data-scan-off role="note"><b>Сканер недоступен</b>Сканер QR работает в Telegram на телефоне, версия 6.4 и новее. Отметьте машинки нажатием на строку.</div>'}
+        <div class="err" data-tr-err role="alert"></div>
+        <div class="group-title">Ждут приёма: ${pend.length}</div><div class="group">${pend.map(pickRow).join('')}</div>
+        <div class="note">Отметки хранятся на этом телефоне, пока вы не нажмёте «Принять отмеченные». Неотмеченные машинки будут ждать дальше.</div>
+        <button class="btn wide" data-tracc>Принять отмеченные (${v._p.size})</button>
+        <button class="btn wide tint" data-trrej style="margin:10px 0 20px">Отклонить</button>`
+      : pend.length ? `<div class="group-title">Ждут приёма: ${pend.length}</div><div class="group">${pend.map(waitRow).join('')}</div>
+        <div class="note">Машинки числятся на фабрике ${esc(tr.from)}, пока менеджер фабрики ${esc(tr.to)} их не примет.</div>` : ''}
+      ${tr.canCancel ? '<div class="group"><button class="row red center" data-trcancel>Отменить передачу</button></div>' : ''}
+      ${decided.length ? `<div class="group-title">Решено: ${decided.length}</div><div class="group">${decided.map(doneRow).join('')}</div>` : ''}
+      ${!pend.length ? `<div class="msg">По передаче принято решение. Изменить его нельзя: при необходимости сделайте новую передачу.</div>` : ''}
+    </div>`;
+  stagger(v);
+}
+/** Галочки и счётчик без полной перерисовки: фокус клавиатуры остаётся на строке. */
+function trPaint(v) {
+  v.querySelectorAll('[data-trpick]').forEach(b => {
+    const id = b.dataset.trpick, on = v._p.has(id); b.classList.toggle('picked', on); b.setAttribute('aria-checked', on);
+    const q = b.querySelector('[data-qrmark]'); if (q) q.classList.toggle('hidden', !v._s.has(id));
+  });
+  const top = $('[data-trtop]', v); if (top) top.innerHTML = trTopHtml(v._p.size, trAble(v).length, v._s.size);
+  const a = $('[data-tracc]', v); if (a && !a.classList.contains('busy')) a.textContent = `Принять отмеченные (${v._p.size})`;
+}
+function trClick(v, e) {
+  const t = e.target;
+  const p = t.closest('[data-trpick]');
+  if (p) { const id = p.dataset.trpick; if (v._p.has(id)) { v._p.delete(id); v._s.delete(id); } else v._p.add(id); haptic.tap(); trSave(v); trPaint(v); const err = $('[data-tr-err]', v); if (err) err.textContent = ''; return; }
+  if (t.closest('[data-trscan]')) return trScan(v);
+  const a = t.closest('[data-tracc]'); if (a) return trAccept(v, a);
+  if (t.closest('[data-trrej]')) return trRejectForm(v);
+  if (t.closest('[data-trcancel]')) return trCancelForm(v);
+  const d = t.closest('[data-trdone]'); if (d) return d.dataset.trdone === 'more' ? trLoad(v) : popView();
+}
+/**
+ * Сканер подряд: код машинки этой передачи ставит галочку (вибрация и уведомление), чужой код
+ * даёт понятное предупреждение и ничего не отмечает, повтор того же кода ничего не меняет.
+ * Когда отмечены все, окно сканера закрывается само.
+ */
+function trScan(v) {
+  if (!canScan()) return toast('Сканер QR работает в Telegram на телефоне', false);
+  const err = $('[data-tr-err]', v); let last = '', lastT = 0, n = 0;
+  const warn = msg => { haptic.bad(); if (err) err.textContent = msg; toast(msg, false); return false; };
+  startScan(t => {
+    const id = parseScan(t), now = Date.now();
+    if (!id) return warn('Это не QR-код машинки');
+    const U = id.toUpperCase();
+    if (U === last && now - lastT < 2500) return false;  // тот же код ещё в кадре
+    last = U; lastT = now;
+    const it = v._d.items.find(x => String(x.id).toUpperCase() === U);
+    if (!it) return warn(`${id}: этой машинки нет в передаче № ${v._d.tr.id}. Не отмечена.`);
+    if (it.status !== 'Ожидает') return warn(`${it.id}: уже ${String(it.status).toLowerCase()}`);
+    if (it.problem) return warn(`${it.id}: ${it.problem}. Принять нельзя.`);
+    if (v._s.has(it.id)) { haptic.tap(); return false; } // уже отсканирована: повтор ничего не меняет
+    v._p.add(it.id); v._s.add(it.id); n++; trSave(v); trPaint(v); if (err) err.textContent = '';
+    haptic.ok();
+    const all = trAble(v).length;
+    toast(`${it.id} отмечена: ${v._p.size} из ${all}`, true);
+    return v._p.size >= all;                              // все отмечены: окно закрывается
+  }, 'Наводите камеру на QR-коды машинок по очереди. Окно закроется само, когда отмечены все.');
+  try {
+    tg.onEvent('scanQrPopupClosed', function h() {
+      tg.offEvent('scanQrPopupClosed', h);
+      if (!document.body.contains(v) || !v._d) return;
+      const all = trAble(v).length;
+      if (all && v._p.size >= all) toast('Все машинки отмечены. Нажмите «Принять отмеченные».', true);
+      else if (n) toast(`Отмечено по QR: ${n}. Всего ${v._p.size} из ${all}`, true);
+      const a = $('[data-tracc]', v); if (a && v._p.size) a.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+  } catch (e) {}
+}
+async function trAccept(v, btn) {
+  if (btn.classList.contains('busy')) return;
+  const err = $('[data-tr-err]', v);
+  const ids = trAble(v).map(x => x.id).filter(id => v._p.has(id));
+  if (!ids.length) { haptic.bad(); err.textContent = 'Отметьте машинки, которые приняли: сканером или нажатием на строку.'; err.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  err.textContent = ''; const label = btn.textContent; btn.classList.add('busy'); btn.innerHTML = '<i class="spin"></i>';
+  try {
+    const r = await api('trAccept', { id: v._tid, ids, scanned: ids.filter(id => v._s.has(id)) });
+    (r.accepted || []).forEach(x => { v._p.delete(x.id); v._s.delete(x.id); });
+    trSave(v);
+    haptic[(r.failed || []).length ? 'warn' : 'ok']();
+    trAcceptResult(v, r);
+    load();                                              // машинки переехали: списки и счётчики под листом
+  } catch (e) { haptic.bad(); err.textContent = e.message; btn.classList.remove('busy'); btn.textContent = label; }
+}
+function trAcceptResult(v, r) {
+  const acc = r.accepted || [], fail = r.failed || [], to = v._d.tr.to;
+  const item = (id, color, text) => `<div class="row"><div class="grow"><div style="font-weight:600">${esc(id)}</div><div class="sub" style="white-space:normal${color ? ';color:' + color : ''}">${esc(text)}</div></div></div>`;
+  const more = r.left > 0 ? 'more' : '';
+  v.innerHTML = `<div class="view-head"><span></span>Итог приёма<button class="done" data-trdone="${more}">Готово</button></div>
+    <div class="view-body">
+      <div class="hero"><div class="id">${acc.length} из ${esc(r.total)}</div><div class="name">${acc.length ? 'принято на фабрику ' + esc(to) : 'ничего не принято'}</div></div>
+      ${fail.length ? `<div class="group-title">Не приняты: ${fail.length}</div><div class="group">${fail.map(x => item(x.id, 'var(--red-t)', x.error)).join('')}</div>` : ''}
+      ${acc.length ? `<div class="group-title">Приняты: ${acc.length}</div><div class="group">${acc.map(x => item(x.id, x.warning ? 'var(--orange-t)' : '', x.warning || `${x.from} → ${x.factory} · ${x.how === 'QR' ? 'по QR' : 'вручную'}`)).join('')}</div>` : ''}
+      ${r.left > 0 ? `<div class="msg">Ещё ждут решения: ${r.left}. Их можно принять позже или отклонить.</div>` : ''}
+      ${trNotesHtml(r.notes)}
+      <button class="btn wide" data-trdone="${more}">${more ? 'К остальным машинкам' : 'Готово'}</button>
+    </div>`;
+  stagger(v);
+  toast(fail.length ? `Принято ${acc.length}, не принято ${fail.length}` : `Принято: ${acc.length}`, !fail.length);
+}
+function trRejectForm(v) {
+  const tr = v._d.tr, n = v._d.items.filter(x => x.status === 'Ожидает').length;
+  haptic.warn();
+  const f = formView('Отклонить', `
+    <div class="hero"><div class="id">№ ${esc(tr.id)}</div><div class="name">${esc(tr.from)} → ${esc(tr.to)}</div></div>
+    <div class="field">${input('reason', 'Причина', '', 'placeholder="Например: машинка не пришла" maxlength="300" autocomplete="off"')}</div>
+    <div class="note">Будут отклонены все машинки, которые ещё ждут (${n}). Они останутся на фабрике ${esc(tr.from)}. Отправитель получит сообщение с причиной.</div>`, 'Отклонить передачу', { danger: true });
+  $('[data-submit]', f).onclick = () => submit(f, () => {
+    const reason = formData(f).reason.replace(/\s+/g, ' ');
+    if (reason.length < 3) throw new Error('Напишите причину: не меньше 3 символов');
+    return api('trReject', { id: v._tid, reason });
+  }, `Передача № ${tr.id} отклонена`, () => { v._p.clear(); v._s.clear(); trSave(v); popView(); });
+}
+function trCancelForm(v) {
+  const tr = v._d.tr;
+  haptic.warn();
+  const f = formView('Отменить передачу', `<div class="hero"><div class="id">№ ${esc(tr.id)}</div><div class="name">${esc(tr.from)} → ${esc(tr.to)}</div></div>
+    <div class="msg">Машинки, которые ещё ждут приёма (${esc(tr.pending)}), останутся на фабрике ${esc(tr.from)}. Менеджерам фабрики ${esc(tr.to)} придёт сообщение. Запись в таблице сохранится со статусом «Отменено».</div>`, 'Отменить передачу', { danger: true });
+  $('[data-submit]', f).onclick = () => submit(f, () => api('trCancel', { id: v._tid }), `Передача № ${tr.id} отменена`, () => popView());
+}
+/** Кнопка «В пути» в карточке: открывает передачу этой машинки, если она видна сотруднику. */
+async function trOpenFor(id, to) {
+  try {
+    const r = await api('trList'), U = String(id).toUpperCase();
+    const t = (r.incoming || []).concat(r.outgoing || []).find(x => (x.ids || []).some(i => String(i).toUpperCase() === U));
+    if (t) return openTransfer(t.id);
+  } catch (e) { return toast(e.message, false); }
+  toast(`${id} ждёт приёма на фабрике ${to}`, false);
+}
+
 /* ---------- Уведомление ---------- */
 let toastT;
 function toast(text, good) {
@@ -2252,7 +2542,7 @@ let tabDragged = false;
 
 /* ---------- События ---------- */
 const ACTIONS = { move: actMove, repair: actRepair, done: actDone, service: actService, status: actStatus, edit: actEdit, delete: actDelete,
-  qr: () => openQr(CUR.id), label: () => openLabels([CUR.id]) };
+  qr: () => openQr(CUR.id), label: () => openLabels([CUR.id]), transit: () => trOpenFor(CUR.id, CUR.transit) };
 document.addEventListener('click', e => {
   if (tabDragged) return;                                // клик после перетаскивания плашки не нужен
   const t = e.target;
@@ -2274,6 +2564,8 @@ document.addEventListener('click', e => {
   if (t.closest('[data-accnew]')) return accForm(null);
   if (t.closest('[data-logout]')) return doLogout();
   if (t.closest('[data-close-reload]')) return closeAndReload();
+  const trl = t.closest('[data-trlist]'); if (trl) return openTrList(trl.dataset.trlist);
+  const tro = t.closest('[data-tr]'); if (tro) return openTransfer(tro.dataset.tr);
   const tool = t.closest('[data-tool]');
   if (tool) {
     const k = tool.dataset.tool; haptic.tap();
@@ -2411,6 +2703,15 @@ function openStartParam() {
   let p = '';
   try { p = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || QS.get('startapp') || ''; } catch (e) {}
   p = String(p).trim();
+  /* кнопка в сообщении бота о передаче: ?open=incoming&tr=5; ссылка t.me/…?startapp=incoming_5 */
+  const sm = /^(incoming|outgoing)(?:_(\d{1,9}))?$/.exec(p), open = QS.get('open') || '';
+  if (sm || /^(incoming|outgoing)$/.test(open)) {
+    const kind = (sm ? sm[1] : open) === 'outgoing' ? 'out' : 'in', tq = QS.get('tr') || '';
+    const tid = sm ? (sm[2] || '') : (/^\d{1,9}$/.test(tq) ? tq : '');
+    if (!trOn()) return toast('Передачи с подтверждением ещё не включены на сервере', false);
+    setTimeout(() => { openTrList(kind); if (tid) openTransfer(tid); }, 350);
+    return;
+  }
   if (/^[A-Za-z0-9_-]{1,64}$/.test(p)) setTimeout(() => openScanned(p), 350);
 }
 async function doLogout() {
@@ -2557,15 +2858,21 @@ function demoApi(action, p) {
       'SM-0003': [{ kind: 'repair', row: 2, t: 2, date: '20.11.2026', text: 'Не идёт игла', sub: 'Открыт, Нурлан' }, { kind: 'move', row: 3, t: 1, date: '12.11.2026', text: 'Фабрика 1 → Фабрика 2', sub: 'Айбек' }],
       'SM-0004': [{ kind: 'service', row: 4, t: 5, date: dd(addDays(T, -10)), iso: addDays(T, -10), text: 'ТО: чистка и смазка', sub: 'Салтанат' }]
     },
-    archive: [], events: []
+    archive: [], events: [],
+    // передачи с подтверждением (строка на машинку, как во вкладке «Передачи»); ?trseed=1: одна ждёт приёма на Фабрике 1
+    trs: QS.get('trseed') ? ['SM-0005', 'SM-0008'].map(mid => ({ tid: 1, created: Date.now() - 2 * 3600000, mid, from: 'Фабрика 3', to: 'Фабрика 1', by: 'Тимур Оспанов', byId: '1003', status: 'Ожидает', decidedBy: '', decidedAt: 0, how: '', reason: '' })) : [],
+    trNotes: []
   };
   // кто «вошёл» в демо: ?as=1001 (владелец), 1002 (менеджер), 1003 (оператор)
   const me = D.accounts.find(a => a.id === (QS.get('as') || '1001')) || D.accounts[0];
   const allowed = me.role === 'Владелец' ? D.factories : me.factories;
-  const DP = { 'Менеджер': ['add', 'move', 'repair', 'done', 'service', 'status', 'update', 'delete', 'delHist', 'restore', 'inventory', 'invManage'], 'Оператор': ['add', 'move', 'repair', 'done', 'service', 'inventory'] };
+  const DP = { 'Менеджер': ['add', 'move', 'repair', 'done', 'service', 'status', 'update', 'delete', 'delHist', 'restore', 'inventory', 'invManage', 'transferAccept', 'transferCancel', 'transferCancelAny'], 'Оператор': ['add', 'move', 'repair', 'done', 'service', 'inventory', 'transferCancel'] };
   // ?oldapi=1: сервер старой версии (без Features.gs): нет списка возможностей и новых действий
   const OLD = !!QS.get('oldapi');
-  const NEW_ACTIONS = ['moveMany', 'invGet', 'invStart', 'invMark', 'invUnmark', 'invFinish', 'invCancel', 'labelsLink', 'qrSend'];
+  const TR_ACTIONS = ['trList', 'trGet', 'trAccept', 'trReject', 'trCancel'];
+  const NEW_ACTIONS = ['moveMany', 'invGet', 'invStart', 'invMark', 'invUnmark', 'invFinish', 'invCancel', 'labelsLink', 'qrSend'].concat(TR_ACTIONS);
+  // ?notr=1: новый Api.gs, но Features.gs без передач: всё новое есть, передач нет
+  const TR_ON = !OLD && !QS.get('notr');
   // фото машинок убраны: как и настоящий сервер, демо отвечает понятным отказом
   const REMOVED_ACTIONS = ['photoAdd', 'photos', 'photo', 'photoDel'];
   const canD = perm => me.role === 'Владелец' || (DP[me.role] || []).includes(perm);
@@ -2576,7 +2883,7 @@ function demoApi(action, p) {
   const nextTo = m => { const base = lastTo(m) || m.since; return m.interval && base ? addDays(base, Number(m.interval)) : ''; };
   const repairs = m => (D.hist[m.id] || []).filter(h => h.kind === 'repair').length;
   const row0 = m => [m.id, m.brand, m.model, m.factory, m.status, m.type, m.serial, dd(m.since), m.shop || '', m.place || '', m.owner || '', m.interval ? String(m.interval) : '', dd(nextTo(m)), dd(lastTo(m)), String(repairs(m)), m.note || ''];
-  const row = m => OLD ? row0(m) : row0(m).concat([m.subtype || '', m.rating ? String(m.rating) : '']);
+  const row = m => OLD ? row0(m) : row0(m).concat([m.subtype || '', m.rating ? String(m.rating) : '']).concat(TR_ON ? [trTransit(m.id)] : []);
   const ratingOf = v => { if (v === '' || v == null) return ''; const n = Number(v); if (!(n >= 1 && n <= 5 && Math.floor(n) === n)) throw new Error('Оценка состояния: целое число от 1 до 5'); return n; };
   const typeOf = p => { const t = String(p.type || '').trim(), s = String(p.subtype || '').trim(); if (s && !t) throw new Error('Выберите тип, к которому относится подтип'); return { type: t, subtype: s }; };
   const b64head = s => { try { const t = atob(String(s || '').replace(/^data:[^,]*,/, '').slice(0, 12)); return t; } catch (e) { return ''; } };
@@ -2592,6 +2899,28 @@ function demoApi(action, p) {
   const invHistory = f => D.inv.filter(x => x.factory === f && x.status !== 'Идёт').sort((a, b) => b.no - a.no).slice(0, 10).map(x => Object.assign({ no: x.no, status: x.status, started: fmtDT(x.started), finished: x.finished ? fmtDT(x.finished) : '', by: x.by, expected: 0, found: 0, missingCount: 0, missing: [], foreign: [] }, x.result || {}));
   const invFac = f => { needP('inventory'); if (!allowed.includes(f)) throw new Error('Эта фабрика вам недоступна'); return f; };
   const find = id => D.machines.find(x => x.id === id);
+  // передачи: те же правила, что в Features.gs
+  const TRW = 'Ожидает';
+  const trPendMap = () => { const o = {}; D.trs.forEach(r => { if (r.status === TRW) o[r.mid.toUpperCase()] = r; }); return o; };
+  const trTransit = id => { const r = trPendMap()[String(id).toUpperCase()]; return r ? r.to : ''; };
+  const trInTransit = r => 'Уже в пути на фабрику ' + r.to + ' (передача №' + r.tid + '). Сначала её должны принять, отклонить или отменить.';
+  const trNeed = to => TR_ON && me.role !== 'Владелец' && !allowed.includes(to);
+  const trGroups = () => { const g = {}; D.trs.forEach(r => { (g[r.tid] = g[r.tid] || { tid: r.tid, from: r.from, to: r.to, by: r.by, byId: r.byId, created: r.created, rows: [] }).rows.push(r); }); return Object.values(g); };
+  const trGroup = id => { if (!/^\d{1,9}$/.test(String(id == null ? '' : id))) throw new Error('Передача не найдена'); return trGroups().find(g => g.tid === Number(id)); };
+  const trPend = g => g.rows.filter(r => r.status === TRW);
+  const trDecide = g => canD('transferAccept') && allowed.includes(g.to);
+  const trOwn = g => g.byId === me.id;
+  const trCancelOk = g => (trOwn(g) && canD('transferCancel')) || (canD('transferCancelAny') && allowed.includes(g.from));
+  const trOut = g => trOwn(g) || (canD('transferCancelAny') && allowed.includes(g.from));
+  const trSum = g => {
+    const c = s => g.rows.filter(r => r.status === s).length, w = c(TRW), ok = c('Принято'), rej = c('Отклонено'), can = c('Отменено');
+    const last = g.rows.filter(r => r.decidedAt).sort((a, b) => a.decidedAt - b.decidedAt).pop(), rs = g.rows.find(r => r.reason);
+    return { id: g.tid, created: fmtDT(g.created), t: g.created, from: g.from, to: g.to, by: g.by, total: g.rows.length, pending: w, accepted: ok, rejected: rej, cancelled: can,
+      status: w ? TRW : ok ? 'Принято' : rej ? 'Отклонено' : 'Отменено', decidedBy: last ? last.decidedBy : '', decided: last ? fmtDT(last.decidedAt) : '', reason: rs ? rs.reason : '',
+      ids: trPend(g).map(r => r.mid), mine: trOwn(g), canDecide: w > 0 && trDecide(g), canCancel: w > 0 && trCancelOk(g) };
+  };
+  const trCreate = (from, to, ms) => { const tid = D.trs.reduce((mx, r) => Math.max(mx, r.tid), 0) + 1; ms.forEach(m => D.trs.push({ tid, created: Date.now(), mid: m.id, from, to, by: me.name, byId: me.id, status: TRW, decidedBy: '', decidedAt: 0, how: '', reason: '' })); return { id: tid, from, to, ids: ms.map(m => m.id) }; };
+  const doMove = (m, to, by, recv) => { const from = m.factory; m.factory = to; addHist(m.id, { kind: 'move', text: from + ' → ' + to, sub: recv || by }); log('move', m.id, from + ' → ' + to, recv); };
   const need = (id, perm) => { const m = find(id); if (!m || !inScope(m)) throw new Error('Машинка не найдена'); if (perm) needP(perm); return m; };
   const log = (kind, id, text, sub) => D.events.unshift({ kind, id, text, sub, date: dd(todayIso()), t: Date.now() });
   const addHist = (id, h) => { (D.hist[id] = D.hist[id] || []).unshift(Object.assign({ row: ++D.rowSeq, t: Date.now(), date: dd(todayIso()) }, h)); };
@@ -2611,10 +2940,16 @@ function demoApi(action, p) {
     if (!D.session || p.token !== D.session.token) throw err('Сессия закончилась, войдите заново', 'auth');
     if (OLD && (NEW_ACTIONS.includes(action) || REMOVED_ACTIONS.includes(action))) throw new Error('Неизвестное действие');
     if (REMOVED_ACTIONS.includes(action)) throw new Error('Фото машинок: функция недоступна.');
+    if (!TR_ON && TR_ACTIONS.includes(action)) throw new Error('Передачи с подтверждением ещё не включены: в Apps Script нужен новый файл Features. Сообщите владельцу.');
     switch (action) {
       case 'bootstrap': {
         const out = { user: { id: me.id, name: me.name, role: me.role }, factories: allowed, destinations: D.factories, factory: D.session.factory, statuses: D.statuses, types: D.types, machines: D.machines.filter(inScope).map(row) };
         if (!OLD) { out.typeRef = D.typeRef; out.features = ['moveMany', 'subtype', 'rating', 'inventory', 'labelsLink', 'qrSend']; }
+        if (TR_ON) {
+          const gs = trGroups().filter(g => trPend(g).length);
+          out.features.push('transfers');
+          out.transfers = { incoming: gs.filter(trDecide).length, outgoing: gs.filter(trOut).length, confirmTo: D.factories.filter(trNeed) };
+        } else out.transfers = null;
         return out;
       }
       case 'setFactory': if (p.factory !== '*' && !allowed.includes(p.factory)) throw new Error('Эта фабрика вам недоступна'); if (p.factory === '*' && allowed.length < 2) throw new Error('Выберите фабрику'); D.session.factory = p.factory; return { factory: p.factory };
@@ -2638,7 +2973,7 @@ function demoApi(action, p) {
       case 'detail': {
         const m = need(p.id); const r = row(m);
         const o = { id: m.id, brand: m.brand, model: m.model, type: m.type, serial: m.serial, since: r[7], factory: m.factory, status: m.status, shop: r[8], place: r[9], owner: r[10], interval: r[11], nextTo: r[12], lastTo: r[13], repairs: r[14], note: r[15], openRepair: !!(D.hist[m.id] || []).find(h => h.kind === 'repair' && /Открыт/.test(h.sub)), history: D.hist[m.id] || [] };
-        if (!OLD) Object.assign(o, { subtype: m.subtype || '', rating: m.rating ? String(m.rating) : '' });
+        if (!OLD) Object.assign(o, { subtype: m.subtype || '', rating: m.rating ? String(m.rating) : '', transit: TR_ON ? trTransit(m.id) : '' });
         return o;
       }
       case 'activity': return { events: D.events.filter(e => e.kind === 'archive' ? canD('restore') : (find(e.id) ? inScope(find(e.id)) : false)).slice(0, 40) };
@@ -2665,17 +3000,26 @@ function demoApi(action, p) {
         const ids = [...new Set((p.ids || []).map(s => String(s).trim()).filter(Boolean))];
         if (!ids.length) throw new Error('Выберите машинки');
         if (ids.length > 200) throw new Error('За один раз можно передать не больше 200 машинок');
-        const moved = [], failed = [];
+        const moved = [], failed = [], later = {}, pm = TR_ON ? trPendMap() : {};
         D.moveManyCalls = (D.moveManyCalls || 0) + 1;
         ids.forEach(id => {
           const m = D.machines.find(x => x.id.toUpperCase() === id.toUpperCase());
           if (!m) return failed.push({ id, error: 'Машинка не найдена' });
           if (!inScope(m)) return failed.push({ id: m.id, error: 'Эта машинка принадлежит другой фабрике' });
           if (m.factory === p.to) return failed.push({ id: m.id, error: 'Уже на фабрике ' + p.to });
-          const from = m.factory; m.factory = p.to; addHist(m.id, { kind: 'move', text: from + ' → ' + p.to, sub: p.recv || me.name }); log('move', m.id, from + ' → ' + p.to, p.recv);
+          if (pm[m.id.toUpperCase()]) return failed.push({ id: m.id, error: trInTransit(pm[m.id.toUpperCase()]) });
+          if (trNeed(p.to)) return (later[m.factory] = later[m.factory] || []).push(m);
+          const from = m.factory; doMove(m, p.to, me.name, p.recv);
           moved.push({ id: m.id, from, factory: p.to });
         });
-        return { to: p.to, moved, failed };
+        const transfers = Object.keys(later).map(from => {
+          const tr = trCreate(from, p.to, later[from]);
+          later[from].forEach(m => moved.push({ id: m.id, from, factory: from, pending: true, transferId: tr.id, warning: 'Ждёт подтверждения фабрики ' + p.to + ' (передача №' + tr.id + '). Пока числится на фабрике ' + from + '.' }));
+          return { id: tr.id, from, to: p.to, count: tr.ids.length };
+        });
+        const out = { to: p.to, moved, failed };
+        if (TR_ON) Object.assign(out, { notes: transfers.length ? D.trNotes.slice() : [], transfers });
+        return out;
       }
       case 'invGet': { const f = invFac(p.factory); const a = D.inv.filter(x => x.factory === f && x.status === 'Идёт').sort((x, y) => y.no - x.no)[0]; const out = a ? invState(a) : { inv: null, canManage: canD('invManage') }; out.history = invHistory(f); return out; }
       case 'invStart': {
@@ -2721,7 +3065,69 @@ function demoApi(action, p) {
         if (checkImg(p.png, 512000) !== 'image/png') throw new Error('Картинка QR-кода должна быть в формате PNG');
         D.sent.push({ kind: 'qr', id: m.id, png: p.png }); return { id: m.id };
       }
-      case 'move': { const m = need(p.id, 'move'); const from = m.factory; m.factory = p.to; addHist(m.id, { kind: 'move', text: from + ' → ' + p.to, sub: p.recv || 'Демо' }); log('move', m.id, from + ' → ' + p.to, p.recv); return { factory: p.to }; }
+      case 'move': {
+        const m = need(p.id, 'move');
+        if (TR_ON) {
+          const pr = trPendMap()[m.id.toUpperCase()]; if (pr) throw new Error(m.id + ': ' + trInTransit(pr));
+          if (m.factory !== p.to && trNeed(p.to)) { const tr = trCreate(m.factory, p.to, [m]); return { factory: m.factory, pending: true, transferId: tr.id, to: p.to, message: 'Передача отправлена на подтверждение в ' + p.to, notes: D.trNotes.slice() }; }
+        }
+        doMove(m, p.to, 'Демо', p.recv); return { factory: p.to };
+      }
+      case 'trList': {
+        const inc = [], out = [], weekAgo = Date.now() - 7 * 86400000;
+        trGroups().sort((a, b) => b.tid - a.tid).forEach(g => {
+          const w = trPend(g).length;
+          if (w && trDecide(g)) inc.push(trSum(g));
+          if (!trOut(g)) return;
+          if (w || Math.max(0, ...g.rows.map(r => r.decidedAt || 0)) >= weekAgo) out.push(trSum(g));
+        });
+        return { incoming: inc, outgoing: out, canAccept: canD('transferAccept') };
+      }
+      case 'trGet': {
+        const g = trGroup(p.id); if (!g || !(trDecide(g) || trOut(g))) throw new Error('Передача не найдена');
+        return { tr: trSum(g), items: g.rows.map(r => { const m = D.machines.find(x => x.id.toUpperCase() === r.mid.toUpperCase());
+          return { id: m ? m.id : r.mid, name: m ? (m.brand + ' ' + m.model).trim() : '', type: m ? m.type : '', subtype: m ? m.subtype || '' : '', serial: m ? m.serial : '', status: r.status, how: r.how, decidedBy: r.decidedBy, decided: r.decidedAt ? fmtDT(r.decidedAt) : '', reason: r.reason,
+            problem: r.status !== TRW ? '' : !m ? 'Машинки нет в таблице' : m.factory !== r.from ? 'Сейчас на фабрике ' + m.factory : '' }; }) };
+      }
+      case 'trAccept': {
+        needP('transferAccept'); const g = trGroup(p.id); if (!g || !trDecide(g)) throw new Error('Передача не найдена');
+        const ids = Array.isArray(p.ids) ? p.ids.filter(x => typeof x === 'string' && x.trim()).map(x => x.trim()) : [];
+        if (!ids.length) throw new Error('Отметьте машинки, которые приняли');
+        if (ids.length > 200) throw new Error('За один раз можно передать не больше 200 машинок');
+        const scanned = new Set((Array.isArray(p.scanned) ? p.scanned : []).filter(x => typeof x === 'string').map(x => x.trim().toUpperCase()));
+        const accepted = [], failed = [], now = Date.now();
+        D.trAcceptCalls = (D.trAcceptCalls || 0) + 1; D.lastAccept = { ids: ids.slice(), scanned: [...scanned] };
+        [...new Set(ids.map(x => x.toUpperCase()))].forEach(k => {
+          const r = g.rows.find(x => x.mid.toUpperCase() === k);
+          if (!r) return failed.push({ id: k, error: 'Этой машинки нет в передаче №' + g.tid });
+          if (r.status !== TRW) return failed.push({ id: r.mid, error: 'Уже ' + r.status.toLowerCase() + (r.decidedBy ? ' (' + r.decidedBy + ')' : '') });
+          const m = D.machines.find(x => x.id.toUpperCase() === k);
+          if (!m) return failed.push({ id: r.mid, error: 'Машинки нет в таблице' });
+          if (m.factory !== r.from) return failed.push({ id: r.mid, error: 'Машинка уже не на фабрике ' + r.from + ' (сейчас: ' + m.factory + ')' });
+          doMove(m, r.to, r.by, me.name);
+          Object.assign(r, { status: 'Принято', decidedBy: me.name, decidedAt: now, how: scanned.has(k) ? 'QR' : 'вручную' });
+          accepted.push({ id: m.id, from: r.from, factory: m.factory, how: r.how });
+        });
+        return { transferId: g.tid, accepted, failed, left: trPend(g).length, total: g.rows.length, notes: accepted.length ? D.trNotes.slice() : [] };
+      }
+      case 'trReject': {
+        needP('transferAccept');
+        const reason = typeof p.reason === 'string' ? p.reason.replace(/\s+/g, ' ').trim() : '';
+        if (reason.length < 3) throw new Error('Напишите причину отказа: не меньше 3 символов');
+        if (reason.length > 300) throw new Error('Причина слишком длинная: не больше 300 символов');
+        const g = trGroup(p.id); if (!g || !trDecide(g)) throw new Error('Передача не найдена');
+        const pend = trPend(g); if (!pend.length) throw new Error('В передаче №' + g.tid + ' нет машинок, которые ждут решения');
+        pend.forEach(r => Object.assign(r, { status: 'Отклонено', decidedBy: me.name, decidedAt: Date.now(), reason }));
+        return { transferId: g.tid, rejected: pend.map(r => r.mid), notes: D.trNotes.slice() };
+      }
+      case 'trCancel': {
+        if (!canD('transferCancel') && !canD('transferCancelAny')) throw new Error('У вашей роли нет права на это действие');
+        const g = trGroup(p.id); if (!g || !(trDecide(g) || trOut(g))) throw new Error('Передача не найдена');
+        if (!trCancelOk(g)) throw new Error('Отменить передачу может тот, кто её отправил, или менеджер фабрики ' + g.from);
+        const pend = trPend(g); if (!pend.length) throw new Error('Передачу №' + g.tid + ' уже нельзя отменить: по ней уже есть решение');
+        pend.forEach(r => Object.assign(r, { status: 'Отменено', decidedBy: me.name, decidedAt: Date.now() }));
+        return { transferId: g.tid, cancelled: pend.map(r => r.mid) };
+      }
       case 'repair': { const m = need(p.id, 'repair'); if (!String(p.desc).trim()) throw new Error('Опишите поломку'); m.status = 'В ремонте'; addHist(m.id, { kind: 'repair', text: p.desc, sub: 'Открыт' + (p.who ? ', ' + p.who : '') }); log('repair', m.id, p.desc, 'Открыт'); return {}; }
       case 'done': { const m = need(p.id, 'done'); m.status = p.status; (D.hist[m.id] || []).forEach(h => { if (h.kind === 'repair') h.sub = h.sub.replace('Открыт', 'Закрыт'); }); return {}; }
       case 'service': { const m = need(p.id, 'service'); if (!String(p.what || '').trim()) throw new Error('Опишите, что сделано'); addHist(m.id, { kind: 'service', iso: todayIso(), text: 'ТО: ' + p.what.trim(), sub: p.who || me.name }); log('service', m.id, 'ТО: ' + p.what.trim(), p.who || me.name); return { nextTo: dd(nextTo(m)) }; }
