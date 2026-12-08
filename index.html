@@ -11,9 +11,9 @@
   --bg: #f2f2f7; --card: #ffffff; --label: #000000;
   --secondary: rgba(60,60,67,.76); --tertiary: rgba(60,60,67,.3); --placeholder: rgba(60,60,67,.66);
   --sep: rgba(60,60,67,.16); --fill: rgba(118,118,128,.12);
-  --blue: #0068d6; --blue-fill: #0068d6; --green: #34c759; --orange: #ff9500; --red: #ff3b30; --gray: #8e8e93;
+  --blue: #0068d6; --blue-fill: #0068d6; --green: #34c759; --orange: #ff9500; --red: #ff3b30; --gray: #8e8e93; --purple: #af52de;
   /* оттенки для текста на светлом фоне (контраст не ниже 4.5:1) */
-  --green-t: #1b7a34; --orange-t: #a85a00; --red-t: #d1180b; --gray-t: #636366; --red-fill: #d1180b;
+  --green-t: #1b7a34; --orange-t: #a85a00; --red-t: #d1180b; --gray-t: #636366; --purple-t: #7a3e9d; --red-fill: #d1180b;
   --blur-bg: rgba(242,242,247,.78);
   --spring: cubic-bezier(.32,.72,0,1);
   --ease: cubic-bezier(.25,.1,.25,1);
@@ -23,8 +23,8 @@
   --bg: #000000; --card: #1c1c1e; --label: #ffffff;
   --secondary: rgba(235,235,245,.66); --tertiary: rgba(235,235,245,.3); --placeholder: rgba(235,235,245,.62);
   --sep: rgba(84,84,88,.55); --fill: rgba(118,118,128,.24);
-  --blue: #409cff; --blue-fill: #0a6fe0; --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --gray: #98989d;
-  --green-t: #30d158; --orange-t: #ff9f0a; --red-t: #ff6961; --gray-t: #aeaeb2; --red-fill: #d1180b;
+  --blue: #409cff; --blue-fill: #0a6fe0; --green: #30d158; --orange: #ff9f0a; --red: #ff453a; --gray: #98989d; --purple: #bf5af2;
+  --green-t: #30d158; --orange-t: #ff9f0a; --red-t: #ff6961; --gray-t: #aeaeb2; --purple-t: #da8fff; --red-fill: #d1180b;
   --blur-bg: rgba(0,0,0,.72);
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -551,10 +551,15 @@ const toPill = (status, next) => { const s = toStateOf(status, next); return s =
 /* передачи с подтверждением: включены, если сервер прислал возможность 'transfers' (Features.gs новой версии) */
 const trOn = () => HAS('transfers');
 const transitPill = to => to ? `<span class="pill transit" style="color:color-mix(in srgb, var(--blue) 80%, var(--label));background:color-mix(in srgb, var(--blue) 8%, transparent)">в пути → ${esc(to)}</span>` : '';
-const TR_COLORS = { 'Ожидает': ['var(--orange-t)', 'var(--orange)'], 'Принято': ['var(--green-t)', 'var(--green)'], 'Отклонено': ['var(--red-t)', 'var(--red)'], 'Отменено': ['var(--gray-t)', 'var(--gray)'] };
+const TR_PARTIAL = 'Частично принято';
+const TR_COLORS = { 'Ожидает': ['var(--orange-t)', 'var(--orange)'], 'Принято': ['var(--green-t)', 'var(--green)'], [TR_PARTIAL]: ['var(--purple-t)', 'var(--purple)'], 'Отклонено': ['var(--red-t)', 'var(--red)'], 'Отменено': ['var(--gray-t)', 'var(--gray)'] };
 const trPill = s => { const c = TR_COLORS[s] || TR_COLORS['Ожидает']; return pillRaw(s || 'Ожидает', c[0], c[1]); };
 /** Итог передачи одной плашкой: ждёт, принято, частично принято, отклонено, отменено. */
-const trSumPill = t => t.pending ? trPill('Ожидает') : t.accepted && t.accepted < t.total ? pillRaw(`принято ${t.accepted} из ${t.total}`, 'var(--green-t)', 'var(--green)') : trPill(t.status);
+/* решённая передача, где часть машинок принята, а остальные отклонены или отменены. Старый сервер присылал
+   для неё status «Принято», поэтому смотрим и на счётчики. */
+const trIsPartial = t => !t.pending && (t.status === TR_PARTIAL || (t.accepted > 0 && t.accepted < t.total));
+const trSumPill = t => t.pending ? trPill('Ожидает') : trIsPartial(t) ? pillRaw(`${TR_PARTIAL}: ${t.accepted} из ${t.total}`, TR_COLORS[TR_PARTIAL][0], TR_COLORS[TR_PARTIAL][1]) : trPill(t.status);
+const trSplitText = t => [`принято ${t.accepted}`, t.rejected ? `отклонено ${t.rejected}` : '', t.cancelled ? `отменено ${t.cancelled}` : ''].filter(Boolean).join(', ');
 /** Нужна ли приёмка на фабрике "куда" (сервер присылает список; старый ответ без списка: правило по умолчанию). */
 function needsConfirm(to) {
   if (!trOn()) return false;
@@ -1846,8 +1851,7 @@ function openLabels(ids) {
         `<button class="row blue" data-lbl="browser" data-part="${i}"><div class="grow">Часть ${i + 1} из ${parts.length}<div class="sub">${esc(p.items[0].id)} – ${esc(p.items[p.items.length - 1].id)}, ${p.items.length} шт.</div></div>${ICON.chev}</button>`).join('')}</div>` : ''}
       <div class="err" data-err role="alert"></div>
       <div class="note" style="margin-top:-8px">${inTg ? 'В Telegram на телефоне печать обычно не открывается. Нажмите «Открыть в браузере»: в Safari — «Поделиться», затем «Напечатать»; в Chrome — меню ⋮, «Поделиться», «Печать». На компьютере — Ctrl+P (на Mac — Cmd+P). Ссылку в чате можно открыть позже на компьютере или переслать тому, у кого есть принтер.' : 'Нажмите «Печать отсюда» или Ctrl+P (на Mac — Cmd+P).'}
-        ${t ? ` Принтер этикеток: размер бумаги ${tlDims(st)}, масштаб 100%, поля «нет».` : ' Бумага А4, масштаб 100%, без полей.'}
-        ${t && HAS('labelsLink') ? ' В ссылке, присланной в чат, на этикетках только QR-код и номер; название и серийный номер есть в «Открыть в браузере».' : ''}</div>
+        ${t ? ` Принтер этикеток: размер бумаги ${tlDims(st)}, масштаб 100%, поля «нет».` : ' Бумага А4, масштаб 100%, без полей.'}</div>
       <div class="group-title">Как будет выглядеть${t && st.copies > 1 ? `: каждая × ${st.copies}` : ''}</div>
       <div data-lpreview>${t ? thermalPreviewHtml(items.slice(0, 4), st) : labelSheetHtml(ids.slice(0, 4), title)}</div>
       ${ids.length > 4 ? `<div class="note" style="margin-top:0;text-align:center">и ещё ${ids.length - 4}</div>` : ''}`;
@@ -1867,7 +1871,7 @@ function openLabels(ids) {
     if (b.dataset.lbl === 'send') {
       if (b.classList.contains('busy')) return;
       const label = b.textContent; b.classList.add('busy'); b.innerHTML = '<i class="spin" style="border-color:color-mix(in srgb, var(--blue) 30%, transparent);border-top-color:var(--blue)"></i>';
-      try { const r = await api('labelsLink', { ids, title, page: pageUrl() }); haptic.ok(); toast(`Ссылка на ${r.count} этикеток в чате с ботом`, true); }
+      try { const r = await api('labelsLink', { ids, title, page: pageUrl(), f: st.fmt, o: st.rot ? 1 : 0, c: st.copies }); haptic.ok(); toast(r.parts > 1 ? `Ссылки на ${r.count} этикеток (${r.parts} части) в чате с ботом` : `Ссылка на ${r.count} этикеток в чате с ботом`, true); }
       catch (x) { haptic.bad(); err.textContent = x.message; }
       b.classList.remove('busy'); b.textContent = label;
     }
@@ -2284,10 +2288,11 @@ function trListHtml(kind, list) {
   const row = t => `<button class="row" data-tr="${esc(t.id)}"><div class="grow"><div style="font-weight:600">№ ${esc(t.id)} · ${esc(t.from)} → ${esc(t.to)}</div>
       <div class="sub">${esc([t.total + ' шт.', t.by, t.created].filter(Boolean).join(' · '))}</div>
       ${t.pending && t.pending < t.total ? `<div class="sub">ждут решения: ${t.pending} из ${t.total}</div>` : ''}
+      ${trIsPartial(t) ? `<div class="sub" data-trsplit>${esc(trSplitText(t))}</div>` : ''}
       ${!t.pending && t.reason ? `<div class="sub" style="white-space:normal">Причина: ${esc(t.reason)}</div>` : ''}</div>
     <div class="pills">${trSumPill(t)}</div>${ICON.chev}</button>`;
   return (pend.length ? `<div class="group-title">${kind === 'in' ? 'Ждут вашего решения' : 'Ждут приёма'}: ${pend.length}</div><div class="group">${pend.map(row).join('')}</div>` : '') +
-    (done.length ? `<div class="group-title">Решено за неделю</div><div class="group">${done.map(row).join('')}</div>` : '');
+    (done.length ? `<div class="group-title">Решено за неделю: ${done.length}</div><div class="group">${done.map(row).join('')}</div>` : '');
 }
 /** Одна передача: машинки с галочками, сканер, «Принять отмеченные», «Отклонить», «Отменить передачу». */
 async function openTransfer(id) {
@@ -2338,7 +2343,7 @@ function trRender(v) {
   v.innerHTML = `<div class="view-head">${root ? '<span></span>' : BACK_BTN()}Передача${root ? '<button class="done" data-close>Закрыть</button>' : ''}</div>
     <div class="view-body">
       <div class="hero"><div class="id">№ ${esc(tr.id)}</div><div class="name">${esc(tr.from)} → ${esc(tr.to)}</div>
-        <div class="name" style="font-size:15px">${esc([tr.by ? 'отправил ' + tr.by : '', tr.created].filter(Boolean).join(', '))}</div><div style="margin-top:10px">${trSumPill(tr)}</div></div>
+        <div class="name" style="font-size:15px">${esc([tr.by ? 'отправил ' + tr.by : '', tr.created].filter(Boolean).join(', '))}</div><div style="margin-top:10px">${trSumPill(tr)}</div>${trIsPartial(tr) ? `<div class="name" style="font-size:15px;margin-top:6px" data-trsplit>${esc(trSplitText(tr))}</div>` : ''}</div>
       ${dec ? `<div class="panel inv-top" data-trtop>${trTopHtml(v._p.size, able.length, v._s.size)}</div>
         ${canScan() ? `<button class="btn wide qr-scan" data-trscan>${ICON.scan}Сканировать QR</button>` : '<div class="qr-off" data-scan-off role="note"><b>Сканер недоступен</b>Сканер QR работает в Telegram на телефоне, версия 6.4 и новее. Отметьте машинки нажатием на строку.</div>'}
         <div class="err" data-tr-err role="alert"></div>
@@ -2916,7 +2921,7 @@ function demoApi(action, p) {
     const c = s => g.rows.filter(r => r.status === s).length, w = c(TRW), ok = c('Принято'), rej = c('Отклонено'), can = c('Отменено');
     const last = g.rows.filter(r => r.decidedAt).sort((a, b) => a.decidedAt - b.decidedAt).pop(), rs = g.rows.find(r => r.reason);
     return { id: g.tid, created: fmtDT(g.created), t: g.created, from: g.from, to: g.to, by: g.by, total: g.rows.length, pending: w, accepted: ok, rejected: rej, cancelled: can,
-      status: w ? TRW : ok ? 'Принято' : rej ? 'Отклонено' : 'Отменено', decidedBy: last ? last.decidedBy : '', decided: last ? fmtDT(last.decidedAt) : '', reason: rs ? rs.reason : '',
+      status: w ? TRW : ok ? (rej || can ? TR_PARTIAL : 'Принято') : rej ? 'Отклонено' : 'Отменено', decidedBy: last ? last.decidedBy : '', decided: last ? fmtDT(last.decidedAt) : '', reason: rs ? rs.reason : '',
       ids: trPend(g).map(r => r.mid), mine: trOwn(g), canDecide: w > 0 && trDecide(g), canCancel: w > 0 && trCancelOk(g) };
   };
   const trCreate = (from, to, ms) => { const tid = D.trs.reduce((mx, r) => Math.max(mx, r.tid), 0) + 1; ms.forEach(m => D.trs.push({ tid, created: Date.now(), mid: m.id, from, to, by: me.name, byId: me.id, status: TRW, decidedBy: '', decidedAt: 0, how: '', reason: '' })); return { id: tid, from, to, ids: ms.map(m => m.id) }; };
@@ -3058,7 +3063,7 @@ function demoApi(action, p) {
         if (!/^https:\/\//.test(p.page || '') && !/^http:\/\/(localhost|127\.0\.0\.1)/.test(p.page || '')) throw new Error('Неверный адрес страницы приложения');
         const ids = (p.ids || []).filter(id => { const m = find(id); return m && inScope(m); });
         if (!ids.length) throw new Error('Нет доступных машинок для этикеток');
-        D.sent.push({ kind: 'labels', ids, title: p.title }); return { count: ids.length };
+        D.sent.push({ kind: 'labels', ids, title: p.title, f: p.f, o: p.o, c: p.c }); return { count: ids.length, parts: 1 };
       }
       case 'qrSend': {
         const m = need(p.id);
